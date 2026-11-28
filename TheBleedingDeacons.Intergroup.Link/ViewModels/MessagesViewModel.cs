@@ -199,6 +199,16 @@ public sealed partial class MessagesViewModel : ObservableObject
 			Offline = result.Failure == FellowshipFailure.Network;
 			KeyFault = result.KeyFault;
 
+			// A sync that completed was made with a token Fellowship took, so
+			// whatever signed this phone out has been put right by a sign-in
+			// since. This view model lives as long as the app, so without this
+			// the banner outlasts the sign-in until Link is restarted. A sync
+			// with no session to make it doesn't succeed, and leaves it.
+			if (result.Succeeded)
+			{
+				SignedOutReason = string.Empty;
+			}
+
 			// Receipts can move on a sync that brought nothing in; they
 			// announce themselves through ReceiptsChanged, which reloads.
 			if (result.Received > 0)
