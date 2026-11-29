@@ -248,7 +248,7 @@ public sealed class MessageBackup
 
 		return publicKey.Length == 0
 			? request
-			: request with { TakeOverDeviceId = device.Id, TakeOverPublicKey = publicKey };
+			: request with { TakeOverDeviceId = device.Id, TakeOverPublicKey = publicKey, TakeOverPrivateKey = device.PrivateKey };
 	}
 
 	/// <summary>

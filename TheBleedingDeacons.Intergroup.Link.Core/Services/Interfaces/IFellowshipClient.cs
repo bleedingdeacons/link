@@ -165,9 +165,24 @@ public sealed record EnrolmentRequest
 	/// <summary>The public half of the backup's key, which the device has to hold now.</summary>
 	public string TakeOverPublicKey { get; init; } = string.Empty;
 
+	/// <summary>
+	/// The backup's private key, as PKCS#8 PEM. It never leaves the phone: it signs
+	/// a statement naming this sign-in, which shows the server that the phone holds
+	/// the key and not only the public half every sender is given. Empty sends no
+	/// signature, which Fellowship still accepts for now.
+	/// </summary>
+	public string TakeOverPrivateKey { get; init; } = string.Empty;
+
 	public required string Platform { get; init; }
 
 	public string PushToken { get; init; } = string.Empty;
+
+	/// <summary>
+	/// A record prints its members by default, and this one carries a password and
+	/// a private key, so it prints neither.
+	/// </summary>
+	public override string ToString() =>
+		$"EnrolmentRequest {{ Platform = {Platform}, Label = {Label}, TakeOverDeviceId = {TakeOverDeviceId} }}";
 }
 
 /// <summary>

@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -166,6 +167,8 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 				["deviceId"] = request.TakeOverDeviceId,
 				["publicKey"] = request.TakeOverPublicKey,
 			};
+
+			AddIfPresent(taking, "keySignature", TakeoverSignature(request.TakeOverDeviceId, identity, request.TakeOverPrivateKey));
 
 			var taken = await CallAsync("takeOverDevice", identity, taking, cancellationToken).ConfigureAwait(false);
 			if (taken.Succeeded)
@@ -682,6 +685,94 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 	}
 
 	private const string CouldNotSignIn = "The sign-in did not complete. Please try again.";
+
+	/// <summary>
+	/// The backup's key signing <c>takeoverStatement()</c> from Fellowship's Functions, as
+	/// base64, or empty when it can't be made.
+	///
+	/// <para>The public key alone proves nothing, because every sender is handed it. The
+	/// statement names this sign-in, by the uid and <c>auth_time</c> of the identity token
+	/// the call carries, so a signature can't be kept and used for another one. RSA-PSS
+	/// with SHA-256 and a salt as long as the hash, which is what .NET's
+	/// <see cref="RSASignaturePadding.Pss"/> means and what the Function checks.</para>
+	///
+	/// <para>Going without is still accepted, and recorded as unproven, until every Link
+	/// sends one. So a key or token that can't be read sends nothing rather than stopping
+	/// the sign-in. Neither the key nor the token is logged.</para>
+	/// </summary>
+	private static string TakeoverSignature(string deviceId, string identityToken, string privateKeyPem)
+	{
+		if (privateKeyPem.Length == 0)
+		{
+			Log.Warning("The backup's private key wasn't given, so the takeover goes without a signature");
+
+			return string.Empty;
+		}
+
+		var statement = TakeoverStatement(deviceId, identityToken);
+		if (statement.Length == 0)
+		{
+			Log.Warning("The sign-in's token could not be read, so the takeover goes without a signature");
+
+			return string.Empty;
+		}
+
+		string failure;
+
+		try
+		{
+			using var rsa = RSA.Create();
+			rsa.ImportFromPem(privateKeyPem);
+
+			return Convert.ToBase64String(rsa.SignData(FirebaseHttp.Utf8(statement), HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
+		}
+		catch (Exception e) when (e is CryptographicException or ArgumentException)
+		{
+			// The exception's type only, not the exception: its message could quote
+			// what it failed to read.
+			failure = e.GetType().Name;
+		}
+
+		Log.Warning("The backup's key could not sign the takeover ({Failure}), so it goes without a signature", failure);
+
+		return string.Empty;
+	}
+
+	/// <summary>
+	/// <c>takeover:&lt;deviceId&gt;:&lt;uid&gt;:&lt;auth_time&gt;</c>, read from the identity
+	/// token's own claims, or empty. Not verified here: Firebase verifies it when it
+	/// arrives, and a token that has been tampered with only spoils its own signature.
+	/// </summary>
+	private static string TakeoverStatement(string deviceId, string identityToken)
+	{
+		var parts = identityToken.Split('.');
+		if (parts.Length != 3)
+		{
+			return string.Empty;
+		}
+
+		try
+		{
+			using var claims = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[1]));
+			var root = claims.RootElement;
+
+			var uid = FirebaseHttp.Text(root, "sub");
+			if (uid.Length == 0)
+			{
+				uid = FirebaseHttp.Text(root, "user_id");
+			}
+
+			var authTime = FirebaseHttp.Number(root, "auth_time");
+
+			return uid.Length == 0 || authTime <= 0
+				? string.Empty
+				: string.Create(CultureInfo.InvariantCulture, $"takeover:{deviceId}:{uid}:{authTime}");
+		}
+		catch (Exception e) when (e is JsonException or FormatException)
+		{
+			return string.Empty;
+		}
+	}
 
 	private async Task<(string? Token, string Refusal)> PasswordTokenAsync(
 		string email,
