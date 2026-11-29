@@ -311,7 +311,25 @@ public sealed class MessageBackupTests : IDisposable
 
 		Assert.Equal("d_old", aimed.TakeOverDeviceId);
 		Assert.Equal(_oldPhone.PublicKey, aimed.TakeOverPublicKey);
+		Assert.Equal(_oldPhone.PrivateKeyPem, aimed.TakeOverPrivateKey);
 		Assert.Equal("this-phones-new-key", aimed.PublicKey);
+	}
+
+	[Fact]
+	public async Task A_held_key_that_can_not_be_read_enrols_as_new_and_sends_no_key()
+	{
+		await _history.AdoptAsync(7);
+		await _sessions.SaveAsync(_sessions.Session! with { FirebaseDeviceId = "d_old" });
+		await _keys.ImportAsync("not a key");
+		var made = await Subject.MakeAsync(Passphrase);
+		var subject = Subject;
+		await subject.HoldForSignInAsync(made!.File, Passphrase);
+
+		var request = new EnrolmentRequest { PublicKey = "key", Platform = "android" };
+		var aimed = subject.AimedAtHeldDevice(request);
+
+		Assert.Same(request, aimed);
+		Assert.Empty(aimed.TakeOverPrivateKey);
 	}
 
 	[Fact]

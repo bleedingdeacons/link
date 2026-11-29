@@ -221,6 +221,187 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("takeOverDevice", StringComparison.Ordinal));
 	}
 
+	[Fact]
+	public async Task ATakeoverIsSignedWithTheBackupsKeyForExactlyThisSignIn()
+	{
+		_google.TakesOver();
+		var backup = Sealing.NewKeypair();
+
+		// The identity sign-in's token, not the device's: a different uid, and an auth_time.
+		var identity = IdentityJwt("identity-uid", 1_764_400_000);
+
+		var result = await Client().EnrolAsync(TakingOver() with
+		{
+			FirebaseToken = identity,
+			TakeOverPublicKey = backup.PublicKey,
+			TakeOverPrivateKey = backup.PrivateKeyPem,
+		});
+
+		Assert.True(result.TookOver);
+
+		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
+		var signature = Convert.FromBase64String(data.GetProperty("keySignature").GetString()!);
+
+		Assert.True(Verifies(backup.PublicKey, $"takeover:{DeviceId}:identity-uid:1764400000", signature));
+
+		// Bound to this sign-in: not the device's uid, not another sign-in's time.
+		Assert.False(Verifies(backup.PublicKey, $"takeover:{DeviceId}:{DeviceId}:1764400000", signature));
+		Assert.False(Verifies(backup.PublicKey, $"takeover:{DeviceId}:identity-uid:1764400001", signature));
+		Assert.False(Verifies(backup.PublicKey, $"takeover:d_other:identity-uid:1764400000", signature));
+
+		// The private key is used here and never sent.
+		Assert.DoesNotContain(_google.Requests, r => r.Body.Contains("PRIVATE KEY", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task AnIdentityTokenWithOnlyAUserIdStillNamesTheSignIn()
+	{
+		_google.TakesOver();
+		var backup = Sealing.NewKeypair();
+		var claims = JsonSerializer.SerializeToUtf8Bytes(new { user_id = "identity-uid", auth_time = 1_764_400_000 });
+
+		await Client().EnrolAsync(TakingOver() with
+		{
+			FirebaseToken = "e30." + System.Buffers.Text.Base64Url.EncodeToString(claims) + ".signature",
+			TakeOverPublicKey = backup.PublicKey,
+			TakeOverPrivateKey = backup.PrivateKeyPem,
+		});
+
+		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
+
+		Assert.True(Verifies(
+			backup.PublicKey,
+			$"takeover:{DeviceId}:identity-uid:1764400000",
+			Convert.FromBase64String(data.GetProperty("keySignature").GetString()!)));
+	}
+
+	[Fact]
+	public async Task AnEnrolmentWithNoTakeoverSendsNoSignature()
+	{
+		_google.Enrols();
+
+		await Client().EnrolAsync(new EnrolmentRequest
+		{
+			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
+			PublicKey = "spki",
+			Platform = "android",
+		});
+
+		var data = JsonDocument.Parse(_google.Only("/enrol").Body).RootElement.GetProperty("data");
+		Assert.False(data.TryGetProperty("keySignature", out _));
+	}
+
+	[Theory]
+	[InlineData("not a key")]
+	[InlineData("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----")]
+	[InlineData("")]
+	public async Task AKeyThatCanNotSignStillTakesOverUnproven(string privateKey)
+	{
+		// Fellowship still accepts a takeover without a signature, and records it as
+		// unproven, so a key that can't sign doesn't stop the sign-in.
+		_google.TakesOver();
+
+		var result = await Client().EnrolAsync(TakingOver() with
+		{
+			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
+			TakeOverPrivateKey = privateKey,
+		});
+
+		Assert.True(result.TookOver);
+
+		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
+		Assert.False(data.TryGetProperty("keySignature", out _));
+	}
+
+	[Theory]
+	[InlineData("google-identity")]
+	[InlineData("e30.not-base64!.signature")]
+	[InlineData("e30.e30.signature")]
+	public async Task ATokenThatCanNotBeReadSendsNoSignature(string identity)
+	{
+		_google.TakesOver();
+		var backup = Sealing.NewKeypair();
+
+		var result = await Client().EnrolAsync(TakingOver() with
+		{
+			FirebaseToken = identity,
+			TakeOverPublicKey = backup.PublicKey,
+			TakeOverPrivateKey = backup.PrivateKeyPem,
+		});
+
+		Assert.True(result.TookOver);
+
+		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
+		Assert.False(data.TryGetProperty("keySignature", out _));
+	}
+
+	[Fact]
+	public async Task ASignatureTheServerRefusesEnrolsAsNew()
+	{
+		// A signature that doesn't verify comes back as a key mismatch.
+		_google.Enrols();
+		_google.Routes["/takeOverDevice"] = _ => Refusal("fellowship_key_mismatch", "No.");
+		var backup = Sealing.NewKeypair();
+
+		var result = await Client().EnrolAsync(TakingOver() with
+		{
+			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
+			TakeOverPublicKey = backup.PublicKey,
+			TakeOverPrivateKey = backup.PrivateKeyPem,
+		});
+
+		Assert.True(result.Succeeded);
+		Assert.False(result.TookOver);
+		Assert.False(JsonDocument.Parse(_google.Only("/enrol").Body).RootElement.GetProperty("data").TryGetProperty("keySignature", out _));
+	}
+
+	[Fact]
+	public void AnEnrolmentRequestNeverPrintsItsSecrets()
+	{
+		var backup = Sealing.NewKeypair();
+		var request = TakingOver() with { Password = "hunter2-password", TakeOverPrivateKey = backup.PrivateKeyPem };
+
+		var printed = request.ToString();
+
+		Assert.Contains(DeviceId, printed, StringComparison.Ordinal);
+		Assert.DoesNotContain("PRIVATE KEY", printed, StringComparison.Ordinal);
+		Assert.DoesNotContain("hunter2-password", printed, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task TheCrossCheckVectorVerifies()
+	{
+		// Fixtures/takeover-signature-vector.json: one signature made by .NET's
+		// SignData(SHA256, Pss), with only the public half kept. Fellowship's
+		// Functions verify the same file, so the two ends are checked against one
+		// another rather than each against itself.
+		using var vector = JsonDocument.Parse(
+			await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "takeover-signature-vector.json")));
+		var root = vector.RootElement;
+		var publicKey = root.GetProperty("publicKey").GetString()!;
+		var statement = root.GetProperty("statement").GetString()!;
+		var signature = Convert.FromBase64String(root.GetProperty("keySignature").GetString()!);
+
+		Assert.Matches("^takeover:d_[0-9a-f]+:[^:]+:[0-9]+$", statement);
+		Assert.True(Verifies(publicKey, statement, signature));
+		Assert.False(Verifies(publicKey, statement + "0", signature));
+	}
+
+	private static bool Verifies(string publicKey, string statement, byte[] signature)
+	{
+		using var rsa = RSA.Create();
+		rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
+
+		return rsa.VerifyData(Encoding.UTF8.GetBytes(statement), signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+	}
+
+	private static string IdentityJwt(string uid, long authTime)
+	{
+		var claims = JsonSerializer.SerializeToUtf8Bytes(new { sub = uid, user_id = uid, auth_time = authTime });
+
+		return "e30." + System.Buffers.Text.Base64Url.EncodeToString(claims) + ".signature";
+	}
+
 	private static EnrolmentRequest TakingOver() => new()
 	{
 		FirebaseToken = "google-identity",
