@@ -404,6 +404,46 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 	}
 
 	/// <summary>
+	/// The newest changes to this member's devices, newest first.
+	///
+	/// <para>The rules let a live device read its own member's entries and no one
+	/// else's, and a list has to ask for that member, so the member id comes from this
+	/// device's own token. The query uses the index Fellowship's Functions declare on
+	/// <c>memberId</c> and <c>at</c>.</para>
+	/// </summary>
+	public async Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default)
+	{
+		var (user, _) = await _identity.CurrentAsync(token, cancellationToken).ConfigureAwait(false);
+		if (user is null)
+		{
+			return null;
+		}
+
+		var (rows, _) = await RunQueryAsync(
+			$"{_firebase.Documents}:runQuery",
+			user,
+			DeviceChangesQuery(user.MemberId),
+			cancellationToken).ConfigureAwait(false);
+
+		if (rows is null)
+		{
+			return null;
+		}
+
+		return rows.Select(fields => new DeviceChange
+		{
+			Id = FirestoreValue.NameOf(fields),
+			DeviceId = FirestoreValue.Text(fields, "deviceId"),
+			Kind = FirestoreValue.Text(fields, "kind"),
+			Actor = FirestoreValue.Text(fields, "actor"),
+			SignInProvider = FirestoreValue.Text(fields, "signInProvider"),
+			Platform = FirestoreValue.Text(fields, "platform"),
+			At = FirestoreValue.Timestamp(fields, "at"),
+			KeyProved = FirestoreValue.Boolean(fields, "keyProved"),
+		}).ToList();
+	}
+
+	/// <summary>
 	/// Ask who a message reaches, seal it to each of their devices, and hand the
 	/// envelopes back.
 	///
@@ -875,6 +915,18 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		["limit"] = MessageService.IdsPerRequest * 2,
 	};
 
+	/// <summary>How many changes a phone reads at once: plenty for a member's year.</summary>
+	internal const int DeviceChangesPageSize = 50;
+
+	/// <summary>This member's device changes, newest first.</summary>
+	private static Dictionary<string, object> DeviceChangesQuery(long memberId) => new(StringComparer.Ordinal)
+	{
+		["from"] = new[] { new Dictionary<string, object>(StringComparer.Ordinal) { ["collectionId"] = "deviceEvents" } },
+		["where"] = FirestoreValue.Filter("memberId", "EQUAL", FirestoreValue.Integer(memberId)),
+		["orderBy"] = new[] { FirestoreValue.Descending("at") },
+		["limit"] = DeviceChangesPageSize,
+	};
+
 	/// <summary>Run a query, and answer the documents' fields, or why it couldn't.</summary>
 	private async Task<(List<JsonElement>? Rows, FellowshipFailure Failure)> RunQueryAsync(
 		string url,
@@ -1075,6 +1127,39 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 			["field"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["fieldPath"] = field },
 			["direction"] = "ASCENDING",
 		};
+
+		public static Dictionary<string, object> Descending(string field) => new(StringComparer.Ordinal)
+		{
+			["field"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["fieldPath"] = field },
+			["direction"] = "DESCENDING",
+		};
+
+		/// <summary>The last part of a document's name: its id.</summary>
+		public static string NameOf(JsonElement document)
+		{
+			var name = FirebaseHttp.Text(document, "name");
+
+			return name[(name.LastIndexOf('/') + 1)..];
+		}
+
+		/// <summary>A timestamp field, or the start of time when it is missing or unreadable.</summary>
+		public static DateTimeOffset Timestamp(JsonElement document, string field)
+		{
+			var text = TryField(document, field, out var value) ? FirebaseHttp.Text(value, "timestampValue") : string.Empty;
+
+			return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+				? at
+				: DateTimeOffset.MinValue;
+		}
+
+		/// <summary>A boolean field, or null when there is none.</summary>
+		public static bool? Boolean(JsonElement document, string field) =>
+			TryField(document, field, out var value)
+			&& value.ValueKind == JsonValueKind.Object
+			&& value.TryGetProperty("booleanValue", out var flag)
+			&& flag.ValueKind is JsonValueKind.True or JsonValueKind.False
+				? flag.GetBoolean()
+				: null;
 
 		private static bool TryField(JsonElement document, string field, out JsonElement value)
 		{

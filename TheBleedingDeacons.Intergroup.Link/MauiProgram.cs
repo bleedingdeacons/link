@@ -173,6 +173,12 @@ public static class MauiProgram
 		// service and nothing without a screen has any use for this.
 		builder.Services.AddSingleton<INotificationPermission, NotificationPermission>();
 
+		// The record of changes to the member's devices, read at each sync and
+		// from Settings. Not in LinkServices: the push service only shows the
+		// notice, and reading the record is for a screen.
+		builder.Services.AddSingleton<IDeviceChangeMark, DeviceChangeMark>();
+		builder.Services.AddSingleton<DeviceChanges>();
+
 		builder.Services.AddSingleton<IUiDispatcher, MainThreadDispatcher>();
 		builder.Services.AddSingleton<IArrivalSound, ArrivalSound>();
 		builder.Services.AddSingleton<IRecipientListing, RecipientListing>();
@@ -235,6 +241,7 @@ public static class MauiProgram
 		// only way to be sure it does.
 		builder.Services.AddTransient<ComposeViewModel>();
 		builder.Services.AddSingleton<SettingsViewModel>();
+		builder.Services.AddTransient<DeviceHistoryViewModel>();
 		builder.Services.AddSingleton<UnlockViewModel>();
 
 		builder.Services.AddSingleton<SignInPage>();
@@ -248,6 +255,7 @@ public static class MauiProgram
 		// singleton would be the same object pushed on every visit. Its
 		// view model stays a singleton, so nothing on it is lost.
 		builder.Services.AddTransient<SettingsPage>();
+		builder.Services.AddTransient<DeviceHistoryPage>();
 
 #if DEBUG
 		builder.Logging.AddDebug();

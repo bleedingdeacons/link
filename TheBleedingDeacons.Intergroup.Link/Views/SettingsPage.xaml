@@ -324,6 +324,20 @@
 
 			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
 
+			<!--
+				Every phone added to this account, re-keyed, moved or signed out,
+				from Firebase's record. Here so a member can look without waiting
+				to be warned. See DeviceChanges.
+			-->
+			<Label Text="Devices on your account" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
+			<Button Text="See changes to your devices"
+			        Clicked="OnDevicesClicked" />
+			<Label FontSize="{StaticResource CaptionFontSize}"
+			       Opacity="0.6"
+			       Text="Every phone added to your account, and every change to one. If you don't recognise one, contact the intergroup." />
+
+			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+
 			<ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" />
 
 			<Label Text="{Binding Notice}"

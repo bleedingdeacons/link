@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
+             x:Class="TheBleedingDeacons.Intergroup.Link.Views.DeviceHistoryPage"
+             x:DataType="vm:DeviceHistoryViewModel"
+             Title="Your devices">
+
+	<!--
+		Settings' manner: flat, a small faint label over each thing. One line
+		per change, newest first. A change made by an admin, or a takeover that
+		didn't prove its key, is in the warning colour, because those are the
+		ones worth a second look.
+	-->
+	<ScrollView>
+		<VerticalStackLayout Padding="20" Spacing="16">
+
+			<Label Text="Changes to the phones on your account, newest first."
+			       FontSize="{StaticResource FootnoteFontSize}"
+			       Opacity="0.6" />
+
+			<ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" />
+
+			<Label IsVisible="{Binding Unavailable}"
+			       FontSize="{StaticResource FootnoteFontSize}"
+			       Text="The changes couldn't be fetched. Check your connection and try again." />
+
+			<Label IsVisible="{Binding IsEmpty}"
+			       FontSize="{StaticResource FootnoteFontSize}"
+			       Text="Nothing has been recorded yet." />
+
+			<VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Changes}">
+				<BindableLayout.ItemTemplate>
+					<DataTemplate x:DataType="vm:DeviceChangeRow">
+						<VerticalStackLayout Spacing="2">
+							<Label Text="{Binding Headline}" FontSize="{StaticResource SecondaryFontSize}" FontAttributes="Bold">
+								<Label.Triggers>
+									<DataTrigger TargetType="Label" Binding="{Binding StandsOut}" Value="True">
+										<Setter Property="TextColor" Value="{StaticResource Warning}" />
+									</DataTrigger>
+								</Label.Triggers>
+							</Label>
+							<Label Text="{Binding Detail}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.7" />
+							<Label Text="{Binding When}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.6" />
+						</VerticalStackLayout>
+					</DataTemplate>
+				</BindableLayout.ItemTemplate>
+			</VerticalStackLayout>
+
+			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+
+			<Label FontSize="{StaticResource CaptionFontSize}"
+			       Opacity="0.6"
+			       Text="If you don't recognise a change, contact the intergroup. They can remove a phone from your account." />
+		</VerticalStackLayout>
+	</ScrollView>
+</ContentPage>

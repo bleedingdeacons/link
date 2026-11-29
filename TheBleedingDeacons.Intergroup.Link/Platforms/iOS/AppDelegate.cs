@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.Messaging;
 using Foundation;
 using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
@@ -111,6 +112,49 @@ public class AppDelegate : MauiUIApplicationDelegate
 	{
 		ArgumentNullException.ThrowIfNull(completionHandler);
 
+		// A notice that the member's devices changed. It carries no message,
+		// only that something happened; see DeviceNotice.
+		var notice = DeviceNotice.FromPush(new Dictionary<string, string>(StringComparer.Ordinal)
+		{
+			["t"] = StringFrom(userInfo, "t"),
+			["e"] = StringFrom(userInfo, "e"),
+			["kind"] = StringFrom(userInfo, "kind"),
+		});
+
+		if (notice is not null)
+		{
+			_ = Task.Run(async () =>
+			{
+				var result = UIBackgroundFetchResult.NoData;
+
+				try
+				{
+					// Not signed in: a stale push token at the server. Nothing to warn.
+					var session = await LinkServices.Sessions.LoadAsync().ConfigureAwait(false);
+					if (session is not null && session.IsSignedIn)
+					{
+						NotifyDeviceChange(notice);
+						WeakReferenceMessenger.Default.Send(new DeviceChangeReported(notice));
+						result = UIBackgroundFetchResult.NewData;
+					}
+				}
+#pragma warning disable CA1031 // Deliberately broad, as for a message below.
+				catch (Exception ex)
+#pragma warning restore CA1031
+				{
+					// The next sync shows the warning on the message list anyway.
+					Log.Error(ex, "A device notice could not be shown; the next sync will show it");
+					result = UIBackgroundFetchResult.Failed;
+				}
+				finally
+				{
+					MainThread.BeginInvokeOnMainThread(() => completionHandler(result));
+				}
+			});
+
+			return;
+		}
+
 		var wrappedKey = StringFrom(userInfo, "k");
 		var payload = StringFrom(userInfo, "p");
 		var id = StringFrom(userInfo, "id");
@@ -220,6 +264,34 @@ public class AppDelegate : MauiUIApplicationDelegate
 			if (error is not null)
 			{
 				Log.Warning("A pushed message could not be shown: {Error}", error.LocalizedDescription);
+			}
+		});
+	}
+
+	/// <summary>
+	/// Tell the member a phone was added, re-keyed or taken over.
+	/// </summary>
+	/// <remarks>
+	/// The words are safe on a lock screen: they name nobody and say only what
+	/// happened to this account. Keyed on the entry, so a notice pushed twice
+	/// replaces itself.
+	/// </remarks>
+	private static void NotifyDeviceChange(DeviceNotice notice)
+	{
+		using var content = new UNMutableNotificationContent
+		{
+			Title = "Link",
+			Body = notice.Text,
+			Sound = UNNotificationSound.Default,
+		};
+
+		var request = UNNotificationRequest.FromIdentifier("device-" + notice.EventId, content, trigger: null);
+
+		UNUserNotificationCenter.Current.AddNotificationRequest(request, error =>
+		{
+			if (error is not null)
+			{
+				Log.Warning("A device notice could not be shown: {Error}", error.LocalizedDescription);
 			}
 		});
 	}
