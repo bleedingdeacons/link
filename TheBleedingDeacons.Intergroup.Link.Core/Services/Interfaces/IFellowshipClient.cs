@@ -71,6 +71,12 @@ public interface IFellowshipClient
 	Task<IReadOnlyList<MessageReceipt>?> FetchReceiptsAsync(string token, IReadOnlyCollection<long> messageIds, CancellationToken cancellationToken = default);
 
 	/// <summary>
+	/// The newest changes to this member's devices, newest first, or null when
+	/// they could not be asked for. See <see cref="DeviceChange"/>.
+	/// </summary>
+	Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default);
+
+	/// <summary>
 	/// Send a message. Recipients are member ids or a committee slug,
 	/// never addresses — see <see cref="DirectoryMember"/>.
 	/// </summary>

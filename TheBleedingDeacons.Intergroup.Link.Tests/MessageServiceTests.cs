@@ -879,6 +879,9 @@ public sealed class MessageServiceTests
 			return Task.FromResult(Receipts);
 		}
 
+		public Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default) =>
+			Task.FromResult<IReadOnlyList<DeviceChange>?>([]);
+
 		public Task<SendResult> SendAsync(string token, SendRequest request, CancellationToken cancellationToken = default)
 		{
 			SendCalled = true;

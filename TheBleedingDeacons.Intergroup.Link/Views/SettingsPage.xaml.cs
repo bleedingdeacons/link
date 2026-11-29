@@ -21,6 +21,9 @@ public partial class SettingsPage : ContentPage
 		await _viewModel.LoadAsync();
 	}
 
+	private static async void OnDevicesClicked(object? sender, EventArgs e) =>
+		await Shell.Current.GoToAsync("devices");
+
 	protected override void OnDisappearing()
 	{
 		base.OnDisappearing();

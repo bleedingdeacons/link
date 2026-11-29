@@ -152,6 +152,13 @@ public partial class MessagesPage : ContentPage
 	}
 
 	/// <summary>
+	/// The warning's "See devices". The warning stays until it is answered:
+	/// looking at the list isn't saying it was them.
+	/// </summary>
+	private static async void OnSeeDevicesClicked(object? sender, EventArgs e) =>
+		await Shell.Current.GoToAsync("devices");
+
+	/// <summary>
 	/// Open or close the ⋮ dropdown.
 	///
 	/// <para>The top margin is worked out when the menu opens, from where the

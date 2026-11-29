@@ -89,47 +89,83 @@
 		</Grid>
 
 		<!--
-			The member is looking at a list that is missing something, and
-			without being told they would conclude the message was never
-			sent. The recovery is on Settings.
-
-			Rounded and inset like Hand's alert cards, because it is the
-			same kind of thing: the one item on the screen that wants
-			something doing.
+			Banners that want something doing, one under another. They sat
+			in the same cell before, and two at once drew over each other.
 		-->
-		<Border Grid.Row="1"
-		        Margin="12,0,12,6"
-		        IsVisible="{Binding KeyFault}"
-		        BackgroundColor="{StaticResource Warning}"
-		        Padding="14"
-		        StrokeThickness="0">
-			<Border.StrokeShape>
-				<RoundRectangle CornerRadius="14" />
-			</Border.StrokeShape>
-			<Label TextColor="White"
-			       FontSize="{StaticResource SecondaryFontSize}"
-			       Text="Some messages could not be opened on this phone. Go to Settings and choose 'Fix messages that will not open'." />
-		</Border>
+		<VerticalStackLayout Grid.Row="1">
 
-		<!--
-			Signed out, rather than merely out of signal. The same red as
-			the key-fault banner above, because it is the same kind of
-			thing: something the member has to act on, and the messages
-			behind it are the last they will receive until they do.
-		-->
-		<Border Grid.Row="1"
-		        Margin="12,0,12,6"
-		        IsVisible="{Binding SignedOut}"
-		        BackgroundColor="{StaticResource Warning}"
-		        Padding="14"
-		        StrokeThickness="0">
-			<Border.StrokeShape>
-				<RoundRectangle CornerRadius="14" />
-			</Border.StrokeShape>
-			<Label TextColor="White"
-			       FontSize="{StaticResource SecondaryFontSize}"
-			       Text="{Binding SignedOutReason}" />
-		</Border>
+			<!--
+				A phone the member may not have added. First, because it is the
+				one that can't wait: that phone receives their messages from now
+				on. It stays until the member answers it. See DeviceChanges.
+			-->
+			<Border Margin="12,0,12,6"
+			        IsVisible="{Binding HasDeviceWarning}"
+			        BackgroundColor="{StaticResource Warning}"
+			        Padding="14"
+			        StrokeThickness="0">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="14" />
+				</Border.StrokeShape>
+				<VerticalStackLayout Spacing="10">
+					<Label TextColor="White"
+					       FontSize="{StaticResource SecondaryFontSize}"
+					       Text="{Binding DeviceWarning}" />
+					<HorizontalStackLayout Spacing="10">
+						<Button Text="See devices"
+						        BackgroundColor="White"
+						        TextColor="{StaticResource Warning}"
+						        Clicked="OnSeeDevicesClicked" />
+						<Button Text="That was me"
+						        BackgroundColor="White"
+						        TextColor="{StaticResource Warning}"
+						        Command="{Binding ThatWasMeCommand}" />
+					</HorizontalStackLayout>
+				</VerticalStackLayout>
+			</Border>
+
+			<!--
+				The member is looking at a list that is missing something, and
+				without being told they would conclude the message was never
+				sent. The recovery is on Settings.
+
+				Rounded and inset like Hand's alert cards, because it is the
+				same kind of thing: the one item on the screen that wants
+				something doing.
+			-->
+			<Border Margin="12,0,12,6"
+			        IsVisible="{Binding KeyFault}"
+			        BackgroundColor="{StaticResource Warning}"
+			        Padding="14"
+			        StrokeThickness="0">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="14" />
+				</Border.StrokeShape>
+				<Label TextColor="White"
+				       FontSize="{StaticResource SecondaryFontSize}"
+				       Text="Some messages could not be opened on this phone. Go to Settings and choose 'Fix messages that will not open'." />
+			</Border>
+
+			<!--
+				Signed out, rather than merely out of signal. The same red as
+				the key-fault banner above, because it is the same kind of
+				thing: something the member has to act on, and the messages
+				behind it are the last they will receive until they do.
+			-->
+			<Border Margin="12,0,12,6"
+			        IsVisible="{Binding SignedOut}"
+			        BackgroundColor="{StaticResource Warning}"
+			        Padding="14"
+			        StrokeThickness="0">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="14" />
+				</Border.StrokeShape>
+				<Label TextColor="White"
+				       FontSize="{StaticResource SecondaryFontSize}"
+				       Text="{Binding SignedOutReason}" />
+			</Border>
+
+		</VerticalStackLayout>
 
 		<Label Grid.Row="2"
 		       IsVisible="{Binding Offline}"

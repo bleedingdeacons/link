@@ -29,6 +29,10 @@ public partial class AppShell : Shell
 		// can be left sitting, and the message list is where it belongs.
 		Routing.RegisterRoute("settings", typeof(SettingsPage));
 
+		// The changes to the member's devices, from Settings or from the
+		// message list's warning about one. Pushed like Settings.
+		Routing.RegisterRoute("devices", typeof(DeviceHistoryPage));
+
 		// Decided once at startup, then again whenever sign-in state
 		// changes. Reading it here rather than in a view model because it
 		// is a question about the shell, and a view model that reached up

@@ -609,6 +609,74 @@ public sealed class FirebaseFellowshipClientTests
 	}
 
 	[Fact]
+	public async Task DeviceChangesAreThisMembersNewestFirst()
+	{
+		_google.SignedIn();
+		_google.Routes["documents:runQuery"] = _ => FakeGoogle.Json("""
+			[
+				{"document":{"name":"projects/p/databases/(default)/documents/deviceEvents/e2","fields":{
+					"memberId":{"integerValue":"7"},"deviceId":{"stringValue":"d_new"},"kind":{"stringValue":"takeOver"},
+					"actor":{"stringValue":"member"},"signInProvider":{"stringValue":"google.com"},"platform":{"stringValue":"ios"},
+					"at":{"timestampValue":"2026-11-28T22:24:01.123456Z"},"keyProved":{"booleanValue":false}}}},
+				{"document":{"name":"projects/p/databases/(default)/documents/deviceEvents/e1","fields":{
+					"memberId":{"integerValue":"7"},"deviceId":{"stringValue":"d_abc"},"kind":{"stringValue":"adminRevoke"},
+					"actor":{"stringValue":"site"},"signInProvider":{"nullValue":null},"platform":{"stringValue":"android"},
+					"at":{"timestampValue":"2026-11-27T09:00:00Z"}}}}
+			]
+			""");
+
+		var changes = await Client().FetchDeviceChangesAsync(RefreshToken);
+
+		Assert.Equal(
+			[
+				new DeviceChange
+				{
+					Id = "e2",
+					DeviceId = "d_new",
+					Kind = "takeOver",
+					Actor = "member",
+					SignInProvider = "google.com",
+					Platform = "ios",
+					At = new DateTimeOffset(2026, 11, 28, 22, 24, 1, 123, TimeSpan.Zero).AddTicks(4560),
+					KeyProved = false,
+				},
+				new DeviceChange
+				{
+					Id = "e1",
+					DeviceId = "d_abc",
+					Kind = "adminRevoke",
+					Actor = "site",
+					Platform = "android",
+					At = new DateTimeOffset(2026, 11, 27, 9, 0, 0, TimeSpan.Zero),
+				},
+			],
+			changes!);
+
+		// The rules allow a list only when it asks for this device's own member.
+		var query = JsonDocument.Parse(_google.Only("documents:runQuery").Body).RootElement.GetProperty("structuredQuery");
+		var filter = query.GetProperty("where").GetProperty("fieldFilter");
+
+		Assert.Equal("deviceEvents", query.GetProperty("from")[0].GetProperty("collectionId").GetString());
+		Assert.Equal("memberId", filter.GetProperty("field").GetProperty("fieldPath").GetString());
+		Assert.Equal("EQUAL", filter.GetProperty("op").GetString());
+		Assert.Equal("7", filter.GetProperty("value").GetProperty("integerValue").GetString());
+		Assert.Equal("at", query.GetProperty("orderBy")[0].GetProperty("field").GetProperty("fieldPath").GetString());
+		Assert.Equal("DESCENDING", query.GetProperty("orderBy")[0].GetProperty("direction").GetString());
+		Assert.Equal(50, query.GetProperty("limit").GetInt32());
+	}
+
+	[Theory]
+	[InlineData(HttpStatusCode.Forbidden)]
+	[InlineData(HttpStatusCode.ServiceUnavailable)]
+	public async Task DeviceChangesThatCouldNotBeReadAreNotAnEmptyRecord(HttpStatusCode status)
+	{
+		_google.SignedIn();
+		_google.Routes["documents:runQuery"] = _ => new FakeReply(status, "{}");
+
+		Assert.Null(await Client().FetchDeviceChangesAsync(RefreshToken));
+	}
+
+	[Fact]
 	public async Task MessagesSentThroughFellowshipAreLeftOutOfTheReceiptsQuery()
 	{
 		// As text 999 sorts after 1835…, so starting from it would miss every

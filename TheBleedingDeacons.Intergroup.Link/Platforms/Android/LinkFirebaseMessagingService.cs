@@ -2,6 +2,7 @@ using Android.App;
 using Android.Content;
 using Android.OS;
 using AndroidX.Core.App;
+using CommunityToolkit.Mvvm.Messaging;
 using Firebase.Messaging;
 using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
@@ -47,6 +48,13 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 	public const string ChannelId = "link_messages";
 
 	/// <summary>
+	/// The channel for notices that the member's devices changed. Its own, so a
+	/// member who turns message sounds off still hears that a phone was added,
+	/// and so its importance can be chosen apart from the messages'.
+	/// </summary>
+	public const string AccountChannelId = "link_account";
+
+	/// <summary>
 	/// How long delivery may take before it is abandoned.
 	///
 	/// <para>Firebase allows roughly twenty seconds for a high-priority
@@ -68,6 +76,20 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 			var data = message.Data;
 			if (data is null || data.Count == 0)
 			{
+				return;
+			}
+
+			// A notice that the member's devices changed. It carries no message,
+			// only that something happened; see DeviceNotice.
+			if (DeviceNotice.FromPush(new Dictionary<string, string>(data, StringComparer.Ordinal)) is { } notice)
+			{
+				// Not signed in: a stale push token at the server. Nothing to warn.
+				if (HeadlessMessages.Resolve() is not null)
+				{
+					NotifyDeviceChange(notice);
+					WeakReferenceMessenger.Default.Send(new DeviceChangeReported(notice));
+				}
+
 				return;
 			}
 
@@ -250,6 +272,83 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 		}
 
 		manager.Notify((int)(message.Id % int.MaxValue), notification);
+	}
+
+	/// <summary>
+	/// Tell the member a phone was added, re-keyed or taken over.
+	///
+	/// <para>The words are safe on a lock screen: they name nobody and say only
+	/// what happened to this account. Tapping it opens Link, whose message list
+	/// shows the warning with the date and the way to answer it.</para>
+	/// </summary>
+	private static void NotifyDeviceChange(DeviceNotice notice)
+	{
+		var context = AndroidApp.Context;
+
+		var packageName = context.PackageName;
+		if (packageName is null)
+		{
+			return;
+		}
+
+		EnsureAccountChannel();
+
+		var intent = context.PackageManager?.GetLaunchIntentForPackage(packageName);
+		intent?.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+
+		var pending = intent is null
+			? null
+			: PendingIntent.GetActivity(
+				context,
+				0,
+				intent,
+				PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+
+		var builder = new NotificationCompat.Builder(context, AccountChannelId);
+		builder.SetContentTitle("Link");
+		builder.SetContentText(notice.Text);
+		builder.SetStyle(new NotificationCompat.BigTextStyle().BigText(notice.Text));
+		builder.SetSmallIcon(global::Android.Resource.Drawable.IcDialogAlert);
+		builder.SetAutoCancel(true);
+		builder.SetVisibility((int)NotificationVisibility.Public);
+
+		if (pending is not null)
+		{
+			builder.SetContentIntent(pending);
+		}
+
+		var notification = builder.Build();
+		if (notification is null)
+		{
+			return;
+		}
+
+		// Keyed on the entry, so a notice pushed twice replaces itself.
+		NotificationManagerCompat.From(context)?.Notify(notice.NotificationId, notification);
+	}
+
+	/// <summary>The account channel, made once; see <see cref="EnsureChannel"/> on why it can't change.</summary>
+	private static void EnsureAccountChannel()
+	{
+		if (!OperatingSystem.IsAndroidVersionAtLeast(26))
+		{
+			return;
+		}
+
+		var manager = (NotificationManager?)AndroidApp.Context.GetSystemService(Context.NotificationService);
+
+		if (manager?.GetNotificationChannel(AccountChannelId) is not null)
+		{
+			return;
+		}
+
+		// Default importance, as messages: it makes a sound and sits in the tray.
+		var channel = new NotificationChannel(AccountChannelId, "Account security", NotificationImportance.Default)
+		{
+			Description = "When a phone is added to your account, or one is given a new key",
+		};
+
+		manager?.CreateNotificationChannel(channel);
 	}
 
 	/// <summary>

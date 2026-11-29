@@ -204,6 +204,17 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 		return Task.FromResult(AcknowledgementAccepted);
 	}
 
+	/// <summary>The record of changes to this member's devices, in any order.</summary>
+	public List<DeviceChange> DeviceChanges { get; } = [];
+
+	/// <summary>False when the record can't be read: offline, or refused.</summary>
+	public bool DeviceChangesAvailable { get; set; } = true;
+
+	/// <summary>The record newest first, as Firebase answers it.</summary>
+	public Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default) =>
+		Task.FromResult<IReadOnlyList<DeviceChange>?>(
+			DeviceChangesAvailable ? DeviceChanges.OrderByDescending(change => change.At).ToList() : null);
+
 	/// <summary>
 	/// Counts for the ids asked about that this member sent. Anything else
 	/// is left out, as Fellowship leaves it out.

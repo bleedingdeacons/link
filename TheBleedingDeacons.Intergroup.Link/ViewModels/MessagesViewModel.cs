@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using TheBleedingDeacons.Intergroup.Link.Models;
+using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 
 namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
@@ -31,19 +32,22 @@ public sealed partial class MessagesViewModel : ObservableObject
 	private readonly IUiDispatcher _dispatcher;
 	private readonly IArrivalSound _sound;
 	private readonly IPullToRefresh _pull;
+	private readonly DeviceChanges _devices;
 
 	public MessagesViewModel(
 		IMessageService messages,
 		IMessageHistory history,
 		IUiDispatcher dispatcher,
 		IArrivalSound sound,
-		IPullToRefresh pull)
+		IPullToRefresh pull,
+		DeviceChanges devices)
 	{
 		_messages = messages;
 		_history = history;
 		_dispatcher = dispatcher;
 		_sound = sound;
 		_pull = pull;
+		_devices = devices;
 		_canPull = pull.Enabled;
 
 		// A pushed message announces itself; see MessageReceived. The
@@ -85,6 +89,12 @@ public sealed partial class MessagesViewModel : ObservableObject
 		// sender who is watching for them.
 		WeakReferenceMessenger.Default.Register<ReceiptsChanged>(this, (_, _) =>
 			_dispatcher.Invoke(() => _ = LoadAsync()));
+
+		// A notice that the member's devices changed, pushed while the list is
+		// open. The notification says so too; this puts the warning on the
+		// screen the member is looking at without waiting for the next sync.
+		WeakReferenceMessenger.Default.Register<DeviceChangeReported>(this, (_, _) =>
+			_dispatcher.Invoke(() => _ = CheckDevicesAsync()));
 	}
 
 	/// <summary>Every conversation, the one with the newest message first.</summary>
@@ -169,6 +179,25 @@ public sealed partial class MessagesViewModel : ObservableObject
 	[NotifyPropertyChangedFor(nameof(SignedOut))]
 	private string _signedOutReason = string.Empty;
 
+	/// <summary>
+	/// The newest change that gave another phone access to this account and that
+	/// the member hasn't answered, or null. See <see cref="DeviceChanges"/>.
+	///
+	/// <para>A banner, and it stays until it is answered. A phone the member
+	/// didn't add receives their messages from now on, so a warning that went away
+	/// by itself would be worth very little.</para>
+	/// </summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(DeviceWarning))]
+	[NotifyPropertyChangedFor(nameof(HasDeviceWarning))]
+	private DeviceChange? _unseenDeviceChange;
+
+	public bool HasDeviceWarning => UnseenDeviceChange is not null;
+
+	/// <summary>The banner's words, with the date in the phone's own time.</summary>
+	public string DeviceWarning =>
+		UnseenDeviceChange?.Warning(TimeZoneInfo.Local, CultureInfo.CurrentCulture) ?? string.Empty;
+
 	public bool IsEmpty => Loaded && Conversations.Count == 0;
 
 	public bool SignedOut => SignedOutReason.Length > 0;
@@ -207,6 +236,11 @@ public sealed partial class MessagesViewModel : ObservableObject
 			if (result.Succeeded)
 			{
 				SignedOutReason = string.Empty;
+
+				// Each sync looks at the record as well as the inbox, because a
+				// pushed notice can be lost. Only after a sync that worked: one
+				// that didn't would only fail again here.
+				await CheckDevicesAsync().ConfigureAwait(true);
 			}
 
 			// Receipts can move on a sync that brought nothing in; they
@@ -313,6 +347,37 @@ public sealed partial class MessagesViewModel : ObservableObject
 		EndSelecting();
 
 		await LoadAsync().ConfigureAwait(true);
+	}
+
+	/// <summary>
+	/// The member says the change in the warning was them. It isn't shown again,
+	/// and nor is anything before it.
+	/// </summary>
+	[RelayCommand]
+	public async Task ThatWasMeAsync()
+	{
+		if (UnseenDeviceChange is { } change)
+		{
+			await _devices.AcknowledgeAsync(change).ConfigureAwait(true);
+			UnseenDeviceChange = null;
+		}
+
+		// Another one may be waiting behind it.
+		await CheckDevicesAsync().ConfigureAwait(true);
+	}
+
+	/// <summary>
+	/// Read the record and show the newest change nobody has answered. A record
+	/// that can't be read leaves the banner as it was, rather than clearing a
+	/// warning because the network dropped.
+	/// </summary>
+	internal async Task CheckDevicesAsync()
+	{
+		var (read, unseen) = await _devices.CheckAsync().ConfigureAwait(true);
+		if (read)
+		{
+			UnseenDeviceChange = unseen;
+		}
 	}
 
 	internal async Task LoadAsync()
