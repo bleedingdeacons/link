@@ -176,6 +176,36 @@ A message sent from another handset does not appear among this one's conversatio
 Both routes need Fellowship 1.10 or later. Against an older one the ticks
 stay at one and the sync carries on regardless.
 
+## Welcoming new members
+
+When a member signs in to Link for the first time, every other signed-in
+phone gets a card at the top of the message list: "Sue B has joined Link."
+**Tap it twice** to open Compose addressed to them, with "Welcome" as the
+subject and "Welcome to Link, Sue!" as the body, both changeable. **Swipe it
+left or right** to clear it without a welcome. Either way the card is gone
+from that phone, and only that phone.
+
+Joining is a member's first phone, recorded by Fellowship's Functions in
+`fellows/{memberId}` in the same transaction as the enrolment. A second
+phone, a takeover or a new key isn't joining, and a member whose phones
+predate the record isn't greeted as new. The Functions push
+`{ t: 'joined', m: <member id> }` to every other live phone; the notification
+names them if this phone already has their name, and otherwise says somebody
+new has joined. No name goes through Google: each phone names them from its
+own directory.
+
+As with device changes, push is the fast path. `Welcomes` reads the record at
+every sync, so a phone the push missed still shows the card. It shows nobody who joined more than 30 days ago,
+nobody from before this phone first looked (less a day, so a join pushed
+just before an update still shows), not the member themself, and nobody the
+directory doesn't list. What was cleared is kept in Preferences, keyed to
+this Firebase device, so a new sign-in on the phone starts fresh. The rules
+are in Welcomes.feature.
+
+The double tap is a gesture TalkBack and VoiceOver can't make: to them a
+double tap is a single activation. A member using a screen reader can still
+write to the new member from Compose.
+
 ## The clearable history
 
 `JsonMessageHistory` keeps one AES-256-GCM encrypted file. One file

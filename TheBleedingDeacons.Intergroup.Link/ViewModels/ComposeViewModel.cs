@@ -47,6 +47,12 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 	/// </summary>
 	private long _replyToMemberId;
 
+	/// <summary>
+	/// The new member a welcome is for, until it has been written in; then 0.
+	/// See <see cref="Welcome"/>.
+	/// </summary>
+	private long _welcomeMemberId;
+
 	public ComposeViewModel(
 		IMessageService messages,
 		IFellowshipClient client,
@@ -182,6 +188,17 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 			_replyToMemberId = memberId;
 		}
 
+		// A welcome, from a card on the message list tapped twice. Addressed as a
+		// reply is, and its greeting written in once the directory has named them.
+		if (query.TryGetValue("welcome", out var welcome)
+			&& long.TryParse(welcome?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var newMemberId)
+			&& newMemberId > 0)
+		{
+			_replyToMemberId = newMemberId;
+			_welcomeMemberId = newMemberId;
+			Subject = Welcome.Subject;
+		}
+
 		if (query.TryGetValue("subject", out var subject))
 		{
 			ReplyToSubject = subject?.ToString() ?? string.Empty;
@@ -216,6 +233,8 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 
 		AddressReply();
 
+		WriteWelcome();
+
 		ApplySearch();
 	}
 
@@ -244,6 +263,27 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 		{
 			Chosen.Add(addressee);
 			Changed();
+		}
+	}
+
+	/// <summary>
+	/// Start a welcome with a greeting that names them. Once, as a forward's quote
+	/// is, so it doesn't overwrite what the member has started typing; and only when
+	/// nothing is written yet.
+	/// </summary>
+	private void WriteWelcome()
+	{
+		var member = _all.FirstOrDefault(r => r.IsMember && r.MemberId == _welcomeMemberId);
+		if (_welcomeMemberId <= 0 || member is null)
+		{
+			return;
+		}
+
+		_welcomeMemberId = 0;
+
+		if (string.IsNullOrWhiteSpace(Body))
+		{
+			Body = new Welcome(member.MemberId, member.Name, default).Body;
 		}
 	}
 

@@ -112,6 +112,50 @@ public class AppDelegate : MauiUIApplicationDelegate
 	{
 		ArgumentNullException.ThrowIfNull(completionHandler);
 
+		// Somebody joined Link. It carries their member id and nothing else;
+		// see JoinNotice. The message list shows the card to welcome them.
+		var joined = JoinNotice.FromPush(new Dictionary<string, string>(StringComparer.Ordinal)
+		{
+			["t"] = StringFrom(userInfo, "t"),
+			["m"] = StringFrom(userInfo, "m"),
+		});
+
+		if (joined is not null)
+		{
+			_ = Task.Run(async () =>
+			{
+				var result = UIBackgroundFetchResult.NoData;
+
+				try
+				{
+					// Not signed in: a stale push token at the server. Nobody to tell.
+					var session = await LinkServices.Sessions.LoadAsync().ConfigureAwait(false);
+					if (session is not null && session.IsSignedIn)
+					{
+						var names = await LinkServices.History.SenderNamesAsync().ConfigureAwait(false);
+
+						NotifyJoined(joined, names.Names.TryGetValue(joined.MemberId, out var name) ? name : null);
+						WeakReferenceMessenger.Default.Send(new FellowJoined(joined));
+						result = UIBackgroundFetchResult.NewData;
+					}
+				}
+#pragma warning disable CA1031 // Deliberately broad, as for a message below.
+				catch (Exception ex)
+#pragma warning restore CA1031
+				{
+					// The next sync shows the card on the message list anyway.
+					Log.Error(ex, "A join notice could not be shown; the next sync will show it");
+					result = UIBackgroundFetchResult.Failed;
+				}
+				finally
+				{
+					MainThread.BeginInvokeOnMainThread(() => completionHandler(result));
+				}
+			});
+
+			return;
+		}
+
 		// A notice that the member's devices changed. It carries no message,
 		// only that something happened; see DeviceNotice.
 		var notice = DeviceNotice.FromPush(new Dictionary<string, string>(StringComparer.Ordinal)
@@ -264,6 +308,31 @@ public class AppDelegate : MauiUIApplicationDelegate
 			if (error is not null)
 			{
 				Log.Warning("A pushed message could not be shown: {Error}", error.LocalizedDescription);
+			}
+		});
+	}
+
+	/// <summary>
+	/// Tell the member somebody joined, by name when this phone already knows it.
+	/// Keyed on the member, so a notice pushed twice replaces itself.
+	/// </summary>
+	private static void NotifyJoined(JoinNotice notice, string? name)
+	{
+		using var content = new UNMutableNotificationContent
+		{
+			Title = "Link",
+			Body = JoinNotice.Text(name),
+			Sound = UNNotificationSound.Default,
+		};
+
+		var request = UNNotificationRequest.FromIdentifier(
+			"joined-" + notice.MemberId.ToString(CultureInfo.InvariantCulture), content, trigger: null);
+
+		UNUserNotificationCenter.Current.AddNotificationRequest(request, error =>
+		{
+			if (error is not null)
+			{
+				Log.Warning("A join notice could not be shown: {Error}", error.LocalizedDescription);
 			}
 		});
 	}

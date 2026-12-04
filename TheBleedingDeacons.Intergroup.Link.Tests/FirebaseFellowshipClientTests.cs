@@ -858,6 +858,54 @@ public sealed class FirebaseFellowshipClientTests
 	}
 
 	[Fact]
+	public async Task NewFellowsAreThoseToWelcomeNewestFirst()
+	{
+		_google.SignedIn();
+		_google.Routes["documents:runQuery"] = _ => FakeGoogle.Json("""
+			[
+				{"document":{"name":"projects/p/databases/(default)/documents/fellows/9","fields":{
+					"memberId":{"integerValue":"9"},"joinedAt":{"timestampValue":"2026-12-04T11:00:00Z"},"welcome":{"booleanValue":true}}}},
+				{"document":{"name":"projects/p/databases/(default)/documents/fellows/8","fields":{
+					"memberId":{"integerValue":"8"},"joinedAt":{"timestampValue":"2026-12-04T10:00:00.5Z"},"welcome":{"booleanValue":true}}}},
+				{"document":{"name":"projects/p/databases/(default)/documents/fellows/x","fields":{
+					"welcome":{"booleanValue":true}}}}
+			]
+			""");
+
+		var joined = await Client().FetchNewFellowsAsync(RefreshToken);
+
+		// The last has no member and no time, so it can't be shown or addressed.
+		Assert.Equal(
+			[
+				new NewFellow(9, new DateTimeOffset(2026, 12, 4, 11, 0, 0, TimeSpan.Zero)),
+				new NewFellow(8, new DateTimeOffset(2026, 12, 4, 10, 0, 0, 500, TimeSpan.Zero)),
+			],
+			joined!);
+
+		var query = JsonDocument.Parse(_google.Only("documents:runQuery").Body).RootElement.GetProperty("structuredQuery");
+		var filter = query.GetProperty("where").GetProperty("fieldFilter");
+
+		Assert.Equal("fellows", query.GetProperty("from")[0].GetProperty("collectionId").GetString());
+		Assert.Equal("welcome", filter.GetProperty("field").GetProperty("fieldPath").GetString());
+		Assert.Equal("EQUAL", filter.GetProperty("op").GetString());
+		Assert.True(filter.GetProperty("value").GetProperty("booleanValue").GetBoolean());
+		Assert.Equal("joinedAt", query.GetProperty("orderBy")[0].GetProperty("field").GetProperty("fieldPath").GetString());
+		Assert.Equal("DESCENDING", query.GetProperty("orderBy")[0].GetProperty("direction").GetString());
+		Assert.Equal(20, query.GetProperty("limit").GetInt32());
+	}
+
+	[Theory]
+	[InlineData(HttpStatusCode.Forbidden)]
+	[InlineData(HttpStatusCode.ServiceUnavailable)]
+	public async Task NewFellowsThatCouldNotBeReadAreNotNobody(HttpStatusCode status)
+	{
+		_google.SignedIn();
+		_google.Routes["documents:runQuery"] = _ => new FakeReply(status, "{}");
+
+		Assert.Null(await Client().FetchNewFellowsAsync(RefreshToken));
+	}
+
+	[Fact]
 	public async Task MessagesSentThroughFellowshipAreLeftOutOfTheReceiptsQuery()
 	{
 		// As text 999 sorts after 1835…, so starting from it would miss every
