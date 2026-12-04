@@ -179,6 +179,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IDeviceChangeMark, DeviceChangeMark>();
 		builder.Services.AddSingleton<DeviceChanges>();
 
+		// Who has joined and is waiting to be welcomed, likewise read at each sync.
+		builder.Services.AddSingleton<IWelcomeMark, WelcomeMark>();
+		builder.Services.AddSingleton<Welcomes>();
+
 		builder.Services.AddSingleton<IUiDispatcher, MainThreadDispatcher>();
 		builder.Services.AddSingleton<IArrivalSound, ArrivalSound>();
 		builder.Services.AddSingleton<IRecipientListing, RecipientListing>();

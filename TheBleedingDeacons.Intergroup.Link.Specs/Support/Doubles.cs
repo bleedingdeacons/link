@@ -215,6 +215,20 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 		Task.FromResult<IReadOnlyList<DeviceChange>?>(
 			DeviceChangesAvailable ? DeviceChanges.OrderByDescending(change => change.At).ToList() : null);
 
+	/// <summary>Who has joined Link, in any order. Only those to be welcomed, as Firebase's query asks.</summary>
+	public List<NewFellow> NewFellows { get; } = [];
+
+	/// <summary>False when the record of joins can't be read: offline, or refused.</summary>
+	public bool NewFellowsAvailable { get; set; } = true;
+
+	/// <summary>How many times the directory was asked for.</summary>
+	public int DirectoryRequests { get; private set; }
+
+	/// <summary>The newest joins first, as Firebase answers them.</summary>
+	public Task<IReadOnlyList<NewFellow>?> FetchNewFellowsAsync(string token, CancellationToken cancellationToken = default) =>
+		Task.FromResult<IReadOnlyList<NewFellow>?>(
+			NewFellowsAvailable ? NewFellows.OrderByDescending(fellow => fellow.JoinedAt).ToList() : null);
+
 	/// <summary>
 	/// Counts for the ids asked about that this member sent. Anything else
 	/// is left out, as Fellowship leaves it out.
@@ -248,8 +262,12 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 		return Task.FromResult(Send);
 	}
 
-	public Task<FellowshipDirectory> FetchDirectoryAsync(string token, CancellationToken cancellationToken) =>
-		Task.FromResult(Directory);
+	public Task<FellowshipDirectory> FetchDirectoryAsync(string token, CancellationToken cancellationToken)
+	{
+		DirectoryRequests++;
+
+		return Task.FromResult(Directory);
+	}
 
 	public Task<bool> UpdatePushTokenAsync(string token, string pushToken, CancellationToken cancellationToken) =>
 		Task.FromResult(true);

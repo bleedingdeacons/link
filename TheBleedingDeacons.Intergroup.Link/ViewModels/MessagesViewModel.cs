@@ -33,6 +33,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 	private readonly IArrivalSound _sound;
 	private readonly IPullToRefresh _pull;
 	private readonly DeviceChanges _devices;
+	private readonly Welcomes _welcomes;
 
 	public MessagesViewModel(
 		IMessageService messages,
@@ -40,7 +41,8 @@ public sealed partial class MessagesViewModel : ObservableObject
 		IUiDispatcher dispatcher,
 		IArrivalSound sound,
 		IPullToRefresh pull,
-		DeviceChanges devices)
+		DeviceChanges devices,
+		Welcomes welcomes)
 	{
 		_messages = messages;
 		_history = history;
@@ -48,6 +50,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 		_sound = sound;
 		_pull = pull;
 		_devices = devices;
+		_welcomes = welcomes;
 		_canPull = pull.Enabled;
 
 		// A pushed message announces itself; see MessageReceived. The
@@ -95,6 +98,11 @@ public sealed partial class MessagesViewModel : ObservableObject
 		// screen the member is looking at without waiting for the next sync.
 		WeakReferenceMessenger.Default.Register<DeviceChangeReported>(this, (_, _) =>
 			_dispatcher.Invoke(() => _ = CheckDevicesAsync()));
+
+		// Somebody joined, pushed while the list is open. The card goes up now
+		// rather than at the next sync.
+		WeakReferenceMessenger.Default.Register<FellowJoined>(this, (_, _) =>
+			_dispatcher.Invoke(() => _ = CheckWelcomesAsync()));
 	}
 
 	/// <summary>Every conversation, the one with the newest message first.</summary>
@@ -198,6 +206,12 @@ public sealed partial class MessagesViewModel : ObservableObject
 	public string DeviceWarning =>
 		UnseenDeviceChange?.Warning(TimeZoneInfo.Local, CultureInfo.CurrentCulture) ?? string.Empty;
 
+	/// <summary>
+	/// A card for each member who joined Link and hasn't been welcomed or cleared on
+	/// this phone, newest first. See <see cref="Services.Welcomes"/>.
+	/// </summary>
+	public ObservableCollection<Welcome> Welcomes { get; } = [];
+
 	public bool IsEmpty => Loaded && Conversations.Count == 0;
 
 	public bool SignedOut => SignedOutReason.Length > 0;
@@ -241,6 +255,9 @@ public sealed partial class MessagesViewModel : ObservableObject
 				// pushed notice can be lost. Only after a sync that worked: one
 				// that didn't would only fail again here.
 				await CheckDevicesAsync().ConfigureAwait(true);
+
+				// And who has joined, for the same reason.
+				await CheckWelcomesAsync().ConfigureAwait(true);
 			}
 
 			// Receipts can move on a sync that brought nothing in; they
@@ -377,6 +394,64 @@ public sealed partial class MessagesViewModel : ObservableObject
 		if (read)
 		{
 			UnseenDeviceChange = unseen;
+		}
+	}
+
+	/// <summary>
+	/// A card tapped twice: start a welcome to them. The card is cleared as Compose
+	/// opens, so it doesn't greet the member again when they come back.
+	/// </summary>
+	[RelayCommand]
+	public async Task WelcomeAsync(Welcome? welcome)
+	{
+		if (welcome is null)
+		{
+			return;
+		}
+
+		await ClearWelcomeAsync(welcome).ConfigureAwait(true);
+
+		var route = string.Create(CultureInfo.InvariantCulture, $"compose?welcome={welcome.MemberId}");
+
+		await Shell.Current.GoToAsync(route).ConfigureAwait(true);
+	}
+
+	/// <summary>A card swiped away, either way: it goes, without a welcome.</summary>
+	[RelayCommand]
+	public async Task ClearWelcomeAsync(Welcome? welcome)
+	{
+		if (welcome is null)
+		{
+			return;
+		}
+
+		Welcomes.Remove(welcome);
+
+		await _welcomes.ClearAsync(welcome.MemberId).ConfigureAwait(true);
+	}
+
+	/// <summary>
+	/// Read who has joined and show a card for each still to be welcomed. A record
+	/// that can't be read leaves the cards as they were.
+	/// </summary>
+	internal async Task CheckWelcomesAsync()
+	{
+		var (read, cards) = await _welcomes.CheckAsync().ConfigureAwait(true);
+		if (!read)
+		{
+			return;
+		}
+
+		// Replaced only when it changed, so a sync doesn't redraw a card under a
+		// finger that is swiping it.
+		if (!Welcomes.Select(card => card.MemberId).SequenceEqual(cards.Select(card => card.MemberId)))
+		{
+			Welcomes.Clear();
+
+			foreach (var card in cards)
+			{
+				Welcomes.Add(card);
+			}
 		}
 	}
 

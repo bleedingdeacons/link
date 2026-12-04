@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using CommunityToolkit.Maui.Core;
+using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.ViewModels;
 
 namespace TheBleedingDeacons.Intergroup.Link.Views;
@@ -157,6 +158,24 @@ public partial class MessagesPage : ContentPage
 	/// </summary>
 	private static async void OnSeeDevicesClicked(object? sender, EventArgs e) =>
 		await Shell.Current.GoToAsync("devices");
+
+	/// <summary>A welcome card tapped twice: write them a welcome. See MessagesPage.xaml.</summary>
+	private async void OnWelcomeDoubleTapped(object? sender, TappedEventArgs e)
+	{
+		if (sender is BindableObject { BindingContext: Welcome welcome })
+		{
+			await _viewModel.WelcomeAsync(welcome);
+		}
+	}
+
+	/// <summary>A welcome card swiped either way: clear it, with no welcome.</summary>
+	private async void OnWelcomeSwiped(object? sender, EventArgs e)
+	{
+		if (sender is BindableObject { BindingContext: Welcome welcome })
+		{
+			await _viewModel.ClearWelcomeAsync(welcome);
+		}
+	}
 
 	/// <summary>
 	/// Open or close the ⋮ dropdown.

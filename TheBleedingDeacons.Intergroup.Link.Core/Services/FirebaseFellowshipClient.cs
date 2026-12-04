@@ -447,6 +447,34 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 	}
 
 	/// <summary>
+	/// Who joined Link most recently and is to be welcomed, newest first.
+	///
+	/// <para>Every live device may read the record. It holds member ids and times,
+	/// never a name; <see cref="Welcomes"/> names them from the directory. The query
+	/// uses the index Fellowship's Functions declare on <c>welcome</c> and
+	/// <c>joinedAt</c>.</para>
+	/// </summary>
+	public async Task<IReadOnlyList<NewFellow>?> FetchNewFellowsAsync(string token, CancellationToken cancellationToken = default)
+	{
+		var (user, _) = await _identity.CurrentAsync(token, cancellationToken).ConfigureAwait(false);
+		if (user is null)
+		{
+			return null;
+		}
+
+		var (rows, _) = await RunQueryAsync(
+			$"{_firebase.Documents}:runQuery",
+			user,
+			NewFellowsQuery(),
+			cancellationToken).ConfigureAwait(false);
+
+		return rows?
+			.Select(fields => new NewFellow(FirestoreValue.Integer(fields, "memberId"), FirestoreValue.Timestamp(fields, "joinedAt")))
+			.Where(fellow => fellow.MemberId > 0 && fellow.JoinedAt > DateTimeOffset.MinValue)
+			.ToList();
+	}
+
+	/// <summary>
 	/// Ask who a message reaches, seal it to each of their devices, and hand the
 	/// envelopes back.
 	///
@@ -1018,6 +1046,18 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		["limit"] = DeviceChangesPageSize,
 	};
 
+	/// <summary>How many joins a phone reads at once: far more than join in <see cref="Welcomes.Fresh"/>.</summary>
+	internal const int NewFellowsPageSize = 20;
+
+	/// <summary>The newest joins to be welcomed, newest first.</summary>
+	private static Dictionary<string, object> NewFellowsQuery() => new(StringComparer.Ordinal)
+	{
+		["from"] = new[] { new Dictionary<string, object>(StringComparer.Ordinal) { ["collectionId"] = "fellows" } },
+		["where"] = FirestoreValue.Filter("welcome", "EQUAL", FirestoreValue.Flag(true)),
+		["orderBy"] = new[] { FirestoreValue.Descending("joinedAt") },
+		["limit"] = NewFellowsPageSize,
+	};
+
 	/// <summary>Run a query, and answer the documents' fields, or why it couldn't.</summary>
 	private async Task<(List<JsonElement>? Rows, FellowshipFailure Failure)> RunQueryAsync(
 		string url,
@@ -1191,6 +1231,11 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		public static Dictionary<string, object> Integer(long value) => new(StringComparer.Ordinal)
 		{
 			["integerValue"] = value.ToString(CultureInfo.InvariantCulture),
+		};
+
+		public static Dictionary<string, object> Flag(bool value) => new(StringComparer.Ordinal)
+		{
+			["booleanValue"] = value,
 		};
 
 		/// <summary>A message's id, from the end of its document name.</summary>

@@ -79,9 +79,25 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 				return;
 			}
 
+			var fields = new Dictionary<string, string>(data, StringComparer.Ordinal);
+
+			// Somebody joined Link. It carries their member id and nothing else;
+			// see JoinNotice. The message list shows the card to welcome them.
+			if (JoinNotice.FromPush(fields) is { } joined)
+			{
+				// Not signed in: a stale push token at the server. Nobody to tell.
+				if (HeadlessMessages.Resolve() is not null)
+				{
+					NotifyJoined(joined, HeadlessMessages.NameOf(joined.MemberId));
+					WeakReferenceMessenger.Default.Send(new FellowJoined(joined));
+				}
+
+				return;
+			}
+
 			// A notice that the member's devices changed. It carries no message,
 			// only that something happened; see DeviceNotice.
-			if (DeviceNotice.FromPush(new Dictionary<string, string>(data, StringComparer.Ordinal)) is { } notice)
+			if (DeviceNotice.FromPush(fields) is { } notice)
 			{
 				// Not signed in: a stale push token at the server. Nothing to warn.
 				if (HeadlessMessages.Resolve() is not null)
@@ -324,6 +340,68 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 		}
 
 		// Keyed on the entry, so a notice pushed twice replaces itself.
+		NotificationManagerCompat.From(context)?.Notify(notice.NotificationId, notification);
+	}
+
+	/// <summary>
+	/// Tell the member somebody joined, by name when this phone already knows it.
+	///
+	/// <para>On the messages channel: it is fellowship news, not account security. A
+	/// lock screen set to hide sensitive content shows only that somebody joined, as
+	/// a message there shows only "New message". Tapping it opens Link, whose message
+	/// list has the card to welcome them.</para>
+	/// </summary>
+	private static void NotifyJoined(JoinNotice notice, string? name)
+	{
+		var context = AndroidApp.Context;
+
+		var packageName = context.PackageName;
+		if (packageName is null)
+		{
+			return;
+		}
+
+		EnsureChannel();
+
+		var intent = context.PackageManager?.GetLaunchIntentForPackage(packageName);
+		intent?.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+
+		var pending = intent is null
+			? null
+			: PendingIntent.GetActivity(
+				context,
+				0,
+				intent,
+				PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+
+		var publicVersion = new NotificationCompat.Builder(context, ChannelId);
+		publicVersion.SetContentTitle("Link");
+		publicVersion.SetContentText(JoinNotice.Text(null));
+		publicVersion.SetSmallIcon(global::Android.Resource.Drawable.SymActionEmail);
+
+		var text = JoinNotice.Text(name);
+
+		var builder = new NotificationCompat.Builder(context, ChannelId);
+		builder.SetContentTitle("Link");
+		builder.SetContentText(text);
+		builder.SetStyle(new NotificationCompat.BigTextStyle().BigText(text));
+		builder.SetSmallIcon(global::Android.Resource.Drawable.SymActionEmail);
+		builder.SetAutoCancel(true);
+		builder.SetVisibility((int)NotificationVisibility.Private);
+		builder.SetPublicVersion(publicVersion.Build());
+
+		if (pending is not null)
+		{
+			builder.SetContentIntent(pending);
+		}
+
+		var notification = builder.Build();
+		if (notification is null)
+		{
+			return;
+		}
+
+		// Keyed on the member, so a notice pushed twice replaces itself.
 		NotificationManagerCompat.From(context)?.Notify(notice.NotificationId, notification);
 	}
 

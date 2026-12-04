@@ -14,7 +14,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Platforms.Android;
 /// be the same one the app uses or the two will disagree about where the
 /// history lives and which key opens it.</para>
 ///
-/// <para>So there are exactly two things here, both of them delegating to
+/// <para>So there are only a few things here, all of them delegating to
 /// <see cref="LinkServices"/>, which is the single place that says how
 /// Link is wired.</para>
 /// </summary>
@@ -33,6 +33,18 @@ internal static class HeadlessMessages
 		var session = LinkServices.Sessions.LoadAsync().GetAwaiter().GetResult();
 
 		return session is null || !session.IsSignedIn ? null : LinkServices.Messages;
+	}
+
+	/// <summary>
+	/// What the directory last called this member, or null when this phone hasn't
+	/// heard of them. Read from the names kept with the history, because a push has
+	/// seconds to work and can't wait on the intergroup's site.
+	/// </summary>
+	public static string? NameOf(long memberId)
+	{
+		var names = LinkServices.History.SenderNamesAsync().GetAwaiter().GetResult();
+
+		return names.Names.TryGetValue(memberId, out var name) ? name : null;
 	}
 
 	/// <summary>

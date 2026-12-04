@@ -77,6 +77,12 @@ public interface IFellowshipClient
 	Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default);
 
 	/// <summary>
+	/// The members who joined Link most recently and are to be welcomed, newest first,
+	/// or null when they could not be asked for. See <see cref="NewFellow"/>.
+	/// </summary>
+	Task<IReadOnlyList<NewFellow>?> FetchNewFellowsAsync(string token, CancellationToken cancellationToken = default);
+
+	/// <summary>
 	/// Send a message. Recipients are member ids or a committee slug,
 	/// never addresses — see <see cref="DirectoryMember"/>.
 	/// </summary>
