@@ -87,6 +87,11 @@
 				                   IsVisible="{Binding Busy}"
 				                   HorizontalOptions="Center" />
 
+				<Label Text="{Binding Progress}"
+				       IsVisible="{Binding HasProgress}"
+				       FontSize="{StaticResource SecondaryFontSize}"
+				       HorizontalTextAlignment="Center" />
+
 				<Label Text="{Binding Notice}"
 				       IsVisible="{Binding HasNotice}"
 				       FontSize="{StaticResource SecondaryFontSize}"

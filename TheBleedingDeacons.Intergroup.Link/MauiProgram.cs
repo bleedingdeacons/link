@@ -194,6 +194,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IFingerprintReader, FingerprintReader>();
 		builder.Services.AddSingleton<IFingerprintState, FingerprintState>();
 		builder.Services.AddSingleton<FingerprintSignIn>();
+		builder.Services.AddSingleton<KeyGeneration>();
 		builder.Services.AddSingleton<DeviceAuthService>();
 		// Backing up and restoring. Not in LinkServices: the push service has
 		// no screen to offer it on. See MessageBackup.
