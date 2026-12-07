@@ -39,7 +39,7 @@ public sealed class ReceiptSteps(World world)
 	{
 		var envelope = world.Envelope(id, createdAt: UnixSeconds(moment));
 
-		world.Opened = await world.Handset.ReceivePushAsync(envelope.WrappedKey, envelope.Payload);
+		world.Opened = await world.Handset.ReceivePushAsync(envelope);
 	}
 
 	[Then(@"^message (\d+) reads as sent at " + Moment + "$")]

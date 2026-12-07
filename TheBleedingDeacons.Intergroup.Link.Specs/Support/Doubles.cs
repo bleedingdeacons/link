@@ -1,5 +1,6 @@
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Specs.Support;
 
@@ -190,6 +191,22 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 		return Task.FromResult(new InboxPage { Messages = page, Unread = Unread, More = waiting.Count > PageSize });
 	}
 
+	public Task<InboxMessage> FetchMessageAsync(string token, long messageId, CancellationToken cancellationToken)
+	{
+		if (Refusal is not null)
+		{
+			return Task.FromResult(new InboxMessage());
+		}
+
+		var stored = Stored.Find(message => message.Id == messageId);
+
+		return Task.FromResult(new InboxMessage
+		{
+			Message = stored is null ? null : Sealing.Seal(stored.Id, stored.Payload, DevicePublicKey),
+			Gone = stored is null,
+		});
+	}
+
 	public Task<bool> MarkReadAsync(string token, long messageId, CancellationToken cancellationToken)
 	{
 		MarkedRead.Add(messageId);
@@ -273,9 +290,9 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 		Task.FromResult(true);
 
 	public Task<RotateKeyResult> RotateKeyAsync(
-		string token, RotateKeyRequest request, CancellationToken cancellationToken)
+		string token, RotateKeyRequest request, DeviceKeys keys, CancellationToken cancellationToken)
 	{
-		RotatedKeys.Add(request.PublicKey);
+		RotatedKeys.Add(keys.KemPublicKey);
 
 		// A credential is required since Fellowship 1.7, and the double
 		// enforces it so a scenario cannot prove a rotation the server
@@ -308,68 +325,32 @@ public sealed class FakeFellowshipClient : IFellowshipClient
 }
 
 /// <summary>
-/// This handset's keypair, held in a field instead of a keychain.
+/// A phone's secure storage, in memory.
 ///
-/// <para>The real one is <c>SecureStorage</c> and therefore MAUI, which
-/// is the whole reason <see cref="IDeviceKeyStore"/> exists. The keys
-/// themselves are real RSA-2048 — a scenario about a message that will
-/// not open has to be able to seal one that genuinely will not.</para>
+/// <para>The key store over it is the real one, with real keys: a scenario about a
+/// message that won't open has to be able to seal one that genuinely won't.</para>
 ///
-/// <para><b>Losing the key here loses it only here.</b> When a platform
-/// invalidates a keystore entry the handset stops being able to read its
-/// private half, and Fellowship goes on holding the public half it was
-/// given and goes on sealing to it, knowing nothing. That asymmetry lives
-/// in <see cref="FakeFellowshipClient.DevicePublicKey"/>, which is the
-/// server's copy and is untouched by anything here — so a scenario can
-/// lose a key and still have messages arrive that genuinely cannot be
-/// opened.</para>
+/// <para><b>Losing the keys here loses them only here.</b> When a platform invalidates
+/// a keystore entry, Fellowship goes on holding the public half it was given and
+/// goes on sealing to it, knowing nothing. That copy is
+/// <see cref="FakeFellowshipClient.DevicePublicKey"/>.</para>
 /// </summary>
-public sealed class FakeDeviceKeyStore : IDeviceKeyStore
+public sealed class MemoryVault : ISecretVault
 {
-	private Sealing.Keypair? _keys = Sealing.NewKeypair();
+	private readonly Dictionary<string, string> _held = new(StringComparer.Ordinal);
 
-	public int Regenerations { get; private set; }
+	public Task<string?> GetAsync(string name) => Task.FromResult(_held.GetValueOrDefault(name));
 
-	public Task<bool> HasKeyAsync() => Task.FromResult(_keys is not null);
-
-	/// <summary>
-	/// A new keypair, which is also how a scenario reproduces the fault
-	/// this app is most careful about: everything sealed to the old half
-	/// is now unopenable, here and on the server both.
-	/// </summary>
-	public Task<string> RegenerateAsync()
+	public Task SetAsync(string name, string value)
 	{
-		Regenerations++;
-		_keys = Sealing.NewKeypair();
+		_held[name] = value;
 
-		return Task.FromResult(_keys.PublicKey);
+		return Task.CompletedTask;
 	}
 
-	public Task<string> ImportAsync(string privateKeyPem)
+	public Task RemoveAsync(string name)
 	{
-		using var rsa = System.Security.Cryptography.RSA.Create();
-		rsa.ImportFromPem(privateKeyPem);
-
-		_keys = new Sealing.Keypair
-		{
-			PublicKey = Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()),
-			PrivateKeyPem = privateKeyPem,
-		};
-
-		return Task.FromResult(_keys.PublicKey);
-	}
-
-	public Task<string> PublicKeyAsync() => Task.FromResult(_keys?.PublicKey ?? string.Empty);
-
-	public Task<string> PrivateKeyAsync() => Task.FromResult(_keys?.PrivateKeyPem ?? string.Empty);
-
-	/// <summary>
-	/// A factory reset, a restored backup, a cleared keystore. Reads back
-	/// empty rather than throwing, which is what the real one does.
-	/// </summary>
-	public Task ClearAsync()
-	{
-		_keys = null;
+		_held.Remove(name);
 
 		return Task.CompletedTask;
 	}

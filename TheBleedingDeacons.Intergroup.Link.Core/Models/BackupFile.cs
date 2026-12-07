@@ -26,11 +26,10 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 ///     54     n  ciphertext
 /// </code>
 ///
-/// <para><b>Versioned from the first file.</b> A later version adds to the
-/// JSON, and whatever reads it has to go on reading this one.
-/// <c>Fixtures/backup-v1.linkbackup</c> in Link.Tests holds that to account,
-/// so do not change the layout of version 1: raise the version. Version 2 has
-/// the same layout and adds the device to the JSON.</para>
+/// <para><b>Only version 3 is read.</b> Versions 1 and 2 came from before Link's
+/// post-quantum keys, and neither their devices nor their messages exist any
+/// more. <c>Fixtures/backup-v3.linkbackup</c> in Link.Tests pins this layout, so
+/// do not change it: raise the version.</para>
 ///
 /// <para><b>Every failure is the same null.</b> A wrong passphrase and a
 /// damaged file cannot be told apart, because GCM only says that the tag did
@@ -42,11 +41,8 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 /// </summary>
 public static class BackupFile
 {
-	/// <summary>The version this build writes.</summary>
-	public const int FormatVersion = 2;
-
-	/// <summary>The oldest version this build still reads.</summary>
-	public const int OldestReadableVersion = 1;
+	/// <summary>The version this build writes, and the only one it reads.</summary>
+	public const int FormatVersion = 3;
 
 	/// <summary>What the file's name ends in, dot included.</summary>
 	public const string Extension = ".linkbackup";
@@ -172,7 +168,7 @@ public static class BackupFile
 	{
 		ArgumentNullException.ThrowIfNull(file);
 
-		if (!IsReadable(file, out var version, out var iterations) || string.IsNullOrEmpty(passphrase))
+		if (!IsReadable(file, out var iterations) || string.IsNullOrEmpty(passphrase))
 		{
 			return null;
 		}
@@ -190,7 +186,7 @@ public static class BackupFile
 				plaintext,
 				file.AsSpan(0, HeaderBytes));
 
-			return Parse(Decompress(plaintext), version);
+			return Parse(Decompress(plaintext));
 		}
 		catch (Exception e) when (e is CryptographicException or InvalidDataException or JsonException)
 		{
@@ -211,9 +207,8 @@ public static class BackupFile
 	/// a different one and the tag fails. It is here so that this build never
 	/// accepts a file weaker than the ones it writes.
 	/// </remarks>
-	private static bool IsReadable(byte[] file, out int version, out int iterations)
+	private static bool IsReadable(byte[] file, out int iterations)
 	{
-		version = 0;
 		iterations = 0;
 
 		if (file.Length < CiphertextOffset
@@ -223,9 +218,7 @@ public static class BackupFile
 			return false;
 		}
 
-		version = BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(VersionOffset));
-
-		if (version is < OldestReadableVersion or > FormatVersion)
+		if (BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(VersionOffset)) != FormatVersion)
 		{
 			return false;
 		}
@@ -248,10 +241,9 @@ public static class BackupFile
 	/// member, no history.
 	///
 	/// <para>A device that isn't whole counts as no device, which restores the
-	/// messages and enrols as new. So does one in a version 1 file, since no
-	/// version 1 file was written with one.</para>
+	/// messages and enrols as new.</para>
 	/// </summary>
-	private static BackupContents? Parse(byte[]? json, int version)
+	private static BackupContents? Parse(byte[]? json)
 	{
 		if (json is null)
 		{
@@ -261,7 +253,7 @@ public static class BackupFile
 		var contents = JsonSerializer.Deserialize<BackupContents>(json, JsonOptions);
 
 		if (contents is not { MemberId: > 0, History: { } history }
-			|| contents.FormatVersion != version
+			|| contents.FormatVersion != FormatVersion
 			|| history.Messages is null
 			|| history.Sent is null
 			|| history.Deleted is null)
@@ -269,7 +261,7 @@ public static class BackupFile
 			return null;
 		}
 
-		return version >= 2 && contents.Device is { Id.Length: > 0, PrivateKey.Length: > 0 }
+		return contents.Device is { Id.Length: > 0 } device && device.ReadKeys() is { CanSign: true }
 			? contents
 			: contents with { Device = null };
 	}

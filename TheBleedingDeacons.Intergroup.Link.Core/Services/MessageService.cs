@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services;
 
@@ -16,7 +17,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 ///
 /// <para><b>Push and poll converge here deliberately.</b> A pushed
 /// envelope and a polled one are the same bytes in the same format, so
-/// there is one <see cref="Open"/> and one path into the history. The
+/// there is one <see cref="MessageEnvelope.Open"/> and one path into the history. The
 /// alternative — a push handler that knows how to decrypt — is how the
 /// two routes drift apart until a message displays differently depending
 /// on how it arrived.</para>
@@ -85,7 +86,7 @@ public sealed class MessageService : IMessageService
 		var names = await _history.SenderNamesAsync(cancellationToken).ConfigureAwait(false);
 		var askedDirectory = false;
 
-		string? privateKey = null;
+		DeviceKeys? keys = null;
 		var fetched = 0;
 		var stored = 0;
 		var received = 0;
@@ -112,7 +113,7 @@ public sealed class MessageService : IMessageService
 				break;
 			}
 
-			privateKey ??= await _keys.PrivateKeyAsync().ConfigureAwait(false);
+			keys ??= await _keys.LoadAsync(cancellationToken).ConfigureAwait(false);
 
 			var opened = new List<LinkMessage>();
 			var reached = since;
@@ -121,16 +122,16 @@ public sealed class MessageService : IMessageService
 			{
 				fetched++;
 
-				// Firebase's poll looks back over what it has already fetched, so
+				// The poll looks back over what it has already fetched, so
 				// it can't miss a late arrival. Those aren't opened again, which
 				// saves the work and can't disturb what the phone knows about them.
-				if (envelope.SenderMemberId is not null && known.Contains(envelope.Id))
+				if (known.Contains(envelope.Id))
 				{
 					reached = Math.Max(reached, envelope.Id);
 					continue;
 				}
 
-				var message = Open(envelope, privateKey);
+				var message = MessageEnvelope.Open(envelope.Envelope, keys);
 				if (message is null)
 				{
 					unopened++;
@@ -224,19 +225,33 @@ public sealed class MessageService : IMessageService
 		};
 	}
 
-	public Task<LinkMessage?> ReceivePushAsync(
-		string wrappedKey,
-		string sealedPayload,
-		CancellationToken cancellationToken = default) =>
-		ReceivePushAsync(SealedMessage.FromPush(wrappedKey, sealedPayload, id: null, sender: null), cancellationToken);
-
-	public async Task<LinkMessage?> ReceivePushAsync(SealedMessage envelope, CancellationToken cancellationToken = default)
+	public async Task<LinkMessage?> ReceivePushAsync(SealedMessage pushed, CancellationToken cancellationToken = default)
 	{
-		ArgumentNullException.ThrowIfNull(envelope);
+		ArgumentNullException.ThrowIfNull(pushed);
 
-		var privateKey = await _keys.PrivateKeyAsync().ConfigureAwait(false);
+		var envelope = pushed;
+		if (pushed.Envelope is null)
+		{
+			var fetched = await FetchPushedAsync(pushed, cancellationToken).ConfigureAwait(false);
+			if (fetched.Gone)
+			{
+				return await KeepPushedAsync(
+					pushed,
+					LinkMessage.Unavailable(pushed.Id, pushed.SenderMemberId),
+					cancellationToken).ConfigureAwait(false);
+			}
 
-		var message = Open(envelope, privateKey);
+			if (fetched.Message is null)
+			{
+				return null;
+			}
+
+			envelope = fetched.Message;
+		}
+
+		var keys = await _keys.LoadAsync(cancellationToken).ConfigureAwait(false);
+
+		var message = MessageEnvelope.Open(envelope.Envelope, keys);
 		if (message is null)
 		{
 			// Quiet on screen, not quiet in the log — those are different
@@ -249,16 +264,44 @@ public sealed class MessageService : IMessageService
 			// company, and before there was a log it left none.
 			Log.Error(
 				"A pushed message could not be opened{Detail}",
-				string.IsNullOrEmpty(privateKey) ? "; this handset holds no private key" : string.Empty);
+				keys is null ? "; this handset holds no keys" : string.Empty);
 
 			return null;
 		}
 
-		if (IsForged(envelope, message))
+		return IsForged(envelope, message)
+			? null
+			: await KeepPushedAsync(envelope, message, cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Ask for a message its push was too small to hold. From Firebase and never from
+	/// WordPress, so that receiving goes on working while the intergroup's site is down.
+	/// </summary>
+	private async Task<InboxMessage> FetchPushedAsync(SealedMessage pushed, CancellationToken cancellationToken)
+	{
+		var session = await _sessions.LoadAsync().ConfigureAwait(false);
+		if (session is null || !session.IsSignedIn)
 		{
-			return null;
+			return new InboxMessage();
 		}
 
+		var fetched = await _client.FetchMessageAsync(session.Token, pushed.Id, cancellationToken).ConfigureAwait(false);
+
+		if (fetched.Gone)
+		{
+			Log.Warning("Pushed message {Id} has gone from the server", pushed.Id);
+		}
+		else if (fetched.Message is null)
+		{
+			Log.Warning("Pushed message {Id} could not be fetched; the next sync will collect it", pushed.Id);
+		}
+
+		return fetched;
+	}
+
+	private async Task<LinkMessage> KeepPushedAsync(SealedMessage envelope, LinkMessage message, CancellationToken cancellationToken)
+	{
 		// What the phone already knows, and no asking: a push has seconds, and WordPress
 		// may be down. A sender it doesn't know keeps their sealed name.
 		message = Named(
@@ -420,9 +463,9 @@ public sealed class MessageService : IMessageService
 
 		await _sessions.ClearAsync().ConfigureAwait(false);
 
-		// The keypair goes too. It can no longer receive anything, and
-		// enrolment generates a fresh one on every sign-in regardless, so
-		// keeping a dead private key on the handset buys nothing.
+		// The keys go too. They can no longer receive anything, and
+		// enrolment generates fresh ones on every sign-in regardless, so
+		// keeping dead private keys on the handset buys nothing.
 		await _keys.ClearAsync().ConfigureAwait(false);
 
 		WeakReferenceMessenger.Default.Send(new AuthenticationLost(failure, ReasonFor(failure)));
@@ -454,8 +497,7 @@ public sealed class MessageService : IMessageService
 	/// such as WordPress admin, keeps the sealed name.</para>
 	/// </summary>
 	private static LinkMessage Named(SealedMessage envelope, LinkMessage message, SenderNames names) =>
-		envelope.SenderMemberId is { } sender
-		&& names.Names.TryGetValue(sender, out var name)
+		names.Names.TryGetValue(envelope.SenderMemberId, out var name)
 		&& !string.IsNullOrWhiteSpace(name)
 			? message with { Sender = name }
 			: message;
@@ -526,7 +568,7 @@ public sealed class MessageService : IMessageService
 	/// </summary>
 	private static bool IsForged(SealedMessage envelope, LinkMessage message)
 	{
-		if (envelope.SenderMemberId is not { } sender || (message.Id == envelope.Id && message.SenderId == sender))
+		if (message.Id == envelope.Id && message.SenderId == envelope.SenderMemberId)
 		{
 			return false;
 		}
@@ -536,27 +578,8 @@ public sealed class MessageService : IMessageService
 			envelope.Id,
 			message.Id,
 			message.SenderId,
-			sender);
+			envelope.SenderMemberId);
 
 		return true;
-	}
-
-	/// <summary>
-	/// One envelope in, one message out — or null, which the callers
-	/// count rather than inspect.
-	/// </summary>
-	private static LinkMessage? Open(SealedMessage envelope, string privateKey)
-	{
-		if (string.IsNullOrEmpty(privateKey))
-		{
-			// No key at all: a factory reset, a restored backup, a cleared
-			// keystore. Counted as unopened like any other failure, so the
-			// key fault gets reported by the same path.
-			return null;
-		}
-
-		var payload = MessagePayloadCipher.Open(envelope.WrappedKey, envelope.Payload, privateKey);
-
-		return payload is null ? null : LinkMessage.FromPayload(payload);
 	}
 }

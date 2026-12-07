@@ -2,6 +2,7 @@ using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 using TheBleedingDeacons.Intergroup.Link.Support;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services;
 
@@ -9,11 +10,11 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// Signing in, and the key exchange that happens at the same moment.
 ///
 /// <para><b>Two things happen here that must not come apart.</b> The
-/// member proves who they are, and this handset generates the keypair
+/// member proves who they are, and this handset generates the keys
 /// everything sent to it will be sealed to. Fellowship refuses an
 /// enrolment with no usable public key, so there is no state in which a
-/// device is enrolled but unreachable — which is the whole reason the key
-/// is made here rather than lazily on the first message.</para>
+/// device is enrolled but unreachable — which is the whole reason they
+/// are made here rather than lazily on the first message.</para>
 ///
 /// <para>Lives in the app rather than Link.Core because it reaches for
 /// <c>DeviceInfo</c>, which comes from the MAUI workload.</para>
@@ -180,11 +181,6 @@ public sealed class DeviceAuthService
 			return EnrolmentResult.Failed(GoogleUnavailable);
 		}
 
-		// Made while the member chooses an account, rather than after: an RSA key takes a
-		// second or two on a phone, and the picker hides it. Only on a phone that isn't
-		// signed in, because making one replaces the key a signed-in phone reads with.
-		var keyPair = await KeyPairWhileWaitingAsync().ConfigureAwait(false);
-
 		Log.Debug("Raising the native Google account picker");
 		var signIn = await _nativeGoogle.SignInAsync(cancellationToken).ConfigureAwait(false);
 		Log.Information("Native Google account picker answered {NativeOutcome}", signIn.Outcome);
@@ -192,64 +188,24 @@ public sealed class DeviceAuthService
 		switch (signIn.Outcome)
 		{
 			case NativeGoogleSignInOutcome.Cancelled:
-				await DiscardAsync(keyPair).ConfigureAwait(false);
 				return EnrolmentResult.Cancelled(signIn.Detail);
 			case NativeGoogleSignInOutcome.Unavailable:
-				await DiscardAsync(keyPair).ConfigureAwait(false);
 				return EnrolmentResult.Failed(GoogleUnavailable);
 		}
 
 		return await EnrolAsync(new EnrolmentRequest
 		{
 			FirebaseToken = signIn.IdToken,
-			PublicKey = keyPair is null
-				? await _keys.RegenerateAsync().ConfigureAwait(false)
-				: await keyPair.ConfigureAwait(false),
+			Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
 			Platform = PlatformName(),
 			Label = DeviceLabel(),
 		}, cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>
-	/// Start making the keypair off the main thread, or answer null on a phone that is
-	/// signed in, which must keep the key it has until a new one is accepted.
-	/// </summary>
-	private async Task<Task<string>?> KeyPairWhileWaitingAsync()
-	{
-		var session = await _sessions.LoadAsync().ConfigureAwait(false);
-
-		return session is { IsSignedIn: true } ? null : Task.Run(_keys.RegenerateAsync);
-	}
-
-	/// <summary>
-	/// A sign-in that stopped leaves no key behind, so "has a key" and "is enrolled" stay
-	/// in step. Waited for first, so the clear can't land before the key is written.
-	/// </summary>
-	private async Task DiscardAsync(Task<string>? keyPair)
-	{
-		if (keyPair is null)
-		{
-			return;
-		}
-
-		try
-		{
-			await keyPair.ConfigureAwait(false);
-		}
-#pragma warning disable CA1031 // Deliberately broad: it's being thrown away either way.
-		catch (Exception ex)
-#pragma warning restore CA1031
-		{
-			Log.Debug(ex, "A keypair made ahead of a sign-in that stopped failed anyway");
-		}
-
-		await _keys.ClearAsync().ConfigureAwait(false);
-	}
-
-	/// <summary>
-	/// Replace this handset's keypair, proving who is holding it with Google.
+	/// Replace this handset's keys, proving who is holding it with Google.
 	///
-	/// <para>The keypair can't prove anything: it seals and never authenticates. So a fresh
+	/// <para>The old keys may be lost, so they can't prove anything. A fresh
 	/// sign-in is needed, and it has to be the member this phone belongs to. The device, its
 	/// token and its place in the intergroup's list all survive, which is the whole reason
 	/// this isn't simply enrolling again.</para>
@@ -282,14 +238,14 @@ public sealed class DeviceAuthService
 		{
 			NativeGoogleSignInOutcome.Cancelled => RotateKeyResult.Failed(string.Empty),
 			NativeGoogleSignInOutcome.SignedIn => await RotateAsync(
-				new RotateKeyRequest { FirebaseToken = signIn.IdToken, PublicKey = string.Empty },
+				new RotateKeyRequest { FirebaseToken = signIn.IdToken },
 				cancellationToken).ConfigureAwait(false),
 			_ => RotateKeyResult.Failed(GoogleUnavailable),
 		};
 	}
 
 	/// <summary>
-	/// Replace the keypair, proving who is holding the handset through
+	/// Replace the keys, proving who is holding the handset through
 	/// Apple's own sheet. See <see cref="ReplaceKeyWithGoogleAsync"/>
 	/// for why a credential is needed at all.
 	/// </summary>
@@ -329,12 +285,12 @@ public sealed class DeviceAuthService
 		}
 
 		return await RotateAsync(
-			new RotateKeyRequest { IdToken = idToken, State = start.State, PublicKey = string.Empty },
+			new RotateKeyRequest { IdToken = idToken, State = start.State },
 			cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>
-	/// Replace the keypair with an email and password. See
+	/// Replace the keys with an email and password. See
 	/// <see cref="ReplaceKeyWithGoogleAsync"/>.
 	/// </summary>
 	public async Task<RotateKeyResult> ReplaceKeyWithPasswordAsync(
@@ -355,7 +311,7 @@ public sealed class DeviceAuthService
 			Log.Information("Proving the handset's holder with the password for {Email}", email.Trim());
 
 			return attempt.Finished(await RotateAsync(
-				new RotateKeyRequest { Email = email.Trim(), Password = password, PublicKey = string.Empty },
+				new RotateKeyRequest { Email = email.Trim(), Password = password },
 				cancellationToken).ConfigureAwait(false));
 		}
 		catch (Exception ex) when (attempt.Threw(ex))
@@ -365,7 +321,7 @@ public sealed class DeviceAuthService
 	}
 
 	/// <summary>
-	/// Generate the new pair and present its public half, with whichever
+	/// Generate the new keys and present their public halves, with whichever
 	/// credential the caller gathered.
 	/// </summary>
 	private async Task<RotateKeyResult> RotateAsync(RotateKeyRequest request, CancellationToken cancellationToken)
@@ -377,14 +333,13 @@ public sealed class DeviceAuthService
 			return RotateKeyResult.Failed("This device is not signed in.");
 		}
 
-		// Generated here rather than by the caller, so the old pair is not
+		// Generated here rather than by the caller, so the old ones are not
 		// thrown away until a credential has actually been gathered — a
 		// member who backs out of the picker keeps whatever they had.
-		var publicKey = await _keys.RegenerateAsync().ConfigureAwait(false);
-		Log.Information("New keypair generated; presenting it for device {DeviceId}", session.FirebaseDeviceId);
+		var keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false);
+		Log.Information("New keys generated; presenting them for device {DeviceId}", session.FirebaseDeviceId);
 
-		return await _client.RotateKeyAsync(
-			session.Token, request with { PublicKey = publicKey }, cancellationToken).ConfigureAwait(false);
+		return await _client.RotateKeyAsync(session.Token, request, keys, cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>
@@ -449,7 +404,7 @@ public sealed class DeviceAuthService
 		{
 			State = state,
 			IdToken = idToken,
-			PublicKey = await _keys.RegenerateAsync().ConfigureAwait(false),
+			Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
 			Platform = PlatformName(),
 			Label = DeviceLabel(),
 		}, cancellationToken).ConfigureAwait(false);
@@ -525,7 +480,7 @@ public sealed class DeviceAuthService
 			{
 				Email = email.Trim(),
 				Password = password,
-				PublicKey = await _keys.RegenerateAsync().ConfigureAwait(false),
+				Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
 				Platform = PlatformName(),
 				Label = DeviceLabel(),
 			}, cancellationToken).ConfigureAwait(false));
@@ -703,11 +658,11 @@ public sealed class DeviceAuthService
 
 		if (result.Succeeded && result.Session is not null)
 		{
-			// Before the session: a phone that is signed in has to hold the key
+			// Before the session: a phone that is signed in has to hold the keys
 			// its device's messages are sealed to.
 			if (result.TookOver && _backup is not null)
 			{
-				await _backup.KeepHeldKeyAsync(cancellationToken).ConfigureAwait(false);
+				await _backup.KeepHeldKeysAsync(cancellationToken).ConfigureAwait(false);
 			}
 
 			await _sessions.SaveAsync(result.Session).ConfigureAwait(false);
@@ -751,13 +706,13 @@ public sealed class DeviceAuthService
 			// The attempt's outcome line carries the reason at the right level. This says only
 			// what was undone.
 			Log.Information(
-				"This handset was not enrolled ({Why}); discarding the keypair it was offered",
+				"This handset was not enrolled ({Why}); discarding the keys it offered",
 				string.IsNullOrEmpty(result.Error) ? "cancelled" : "refused");
 
-			// Enrolment failed after a keypair was generated. Clearing it
-			// keeps "has a key" and "is enrolled" in step, so a retry does
-			// not present a key the server never accepted.
-			await _keys.ClearAsync().ConfigureAwait(false);
+			// Enrolment failed after keys were generated. Clearing them
+			// keeps "has keys" and "is enrolled" in step, so a retry does
+			// not present keys the server never accepted.
+			await _keys.ClearAsync(cancellationToken).ConfigureAwait(false);
 		}
 
 		return result;

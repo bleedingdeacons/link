@@ -36,14 +36,14 @@ one row rather than two.
 - **Message** — one send, as this handset holds it: `(id, uuid, subject,
   body, sender, created_at, reply_to, read_at)`. The **sender** is Unity's
   anonymous name, never a legal one and never an address.
-- **Envelope** — a message on the wire: an id in the clear and two sealed
-  fields, `k` and `p`. The id is not part of the seal — it is what lets a
-  poll page without opening anything.
-- **Content key** — a fresh 32-byte AES key per message, wrapped to this
-  handset with RSA-OAEP. Never kept, which is what guarantees it is never
-  reused.
-- **Device keypair** — RSA-2048, generated at enrolment. Fellowship gets the
-  public half; the private half never leaves.
+- **Envelope** — a message on the wire: an id in the clear, and Principle's
+  `v`, `c` and `p`. The id is not part of the seal — it is what lets a poll
+  page without opening anything — and has to match the one that is.
+- **Device keys** — X-Wing, which messages are sealed to, and ML-DSA-65, which
+  proves this is the phone that enrolled. Made at enrolment. Fellowship gets
+  the public halves; the private halves never leave, except in a backup.
+- **Pointer push** — a push for a message too long to fit in one. It carries
+  the id, and the message is read from Firebase.
 - **Device token** — the bearer credential that proves who this handset is,
   issued once and held in platform secure storage.
 - **Key fault** — this handset cannot open its messages. Reported, because it
@@ -77,24 +77,14 @@ one row rather than two.
 
 | Field | On the wire | Readable by |
 | --- | --- | --- |
-| `k` | Content key, RSA-OAEP to this device, base64 | This handset only |
+| `v` | The format, `1` | Anybody who sees the response |
+| `c` | X-Wing ciphertext, base64 | This handset only |
 | `p` | Body, gzipped then AES-256-GCM (12-byte nonce, 16-byte tag), base64 | This handset only |
-| id | In the clear, beside the envelope | Anybody who sees the response |
+| id, sender's member id | In the clear, beside the envelope | Anybody who sees the response |
 
-**OAEP uses SHA-1 and both ends must stay on it.** PHP's
-`openssl_public_encrypt()` with `OPENSSL_PKCS1_OAEP_PADDING` offers nothing
-else. SHA-1's collision weakness is a *signature* problem; OAEP relies on
-preimage resistance, which is intact. Changing that one line to `OaepSHA256`
-without changing the server produces a message that arrives on a phone and
-silently will not open — which is why 21 scenarios go red when it is.
-
-**Fellowship can still read your messages.** Bodies are stored in plain text
-server-side, which is what makes committee broadcasts, the message log and
-GDPR audit possible. This is not end-to-end encryption. What the server does
-*not* hold is any handset's private key, so a *payload* it sealed yesterday
-is one it cannot open today — which protects the push crossing Google, and
-nothing in the database, because it can seal the same message afresh to any
-key a device presents.
+**The sending phone does the sealing**, so the sender id inside the seal is only
+their word. The one beside it comes from their sign-in, and a message where the
+two disagree is refused.
 
 ## Push is the fast path, not the reliable one
 
@@ -140,7 +130,7 @@ plain `TEXT`, to whichever public key the asking device presents. So:
 | Messages past `retention_days` | No |
 | A push sealed and sent before the change | No — nothing re-sends a push |
 
-The consequence for the threat model: the handset keypair protects the
+The consequence for the threat model: the handset keys protect the
 wire and the notification tray. It does not protect the corpus, and the
 retention window is the only thing that bounds it.
 

@@ -1,5 +1,7 @@
 using System.Globalization;
 using TheBleedingDeacons.Intergroup.Link.Models;
+using TheBleedingDeacons.Principle;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 
@@ -43,10 +45,12 @@ public interface IFellowshipClient
 	/// <summary>
 	/// One page of messages above <paramref name="sinceId"/>, oldest first,
 	/// still sealed. Opening them is the caller's job — see
-	/// <see cref="MessagePayloadCipher"/> — because only the caller has
-	/// the private key.
+	/// <see cref="MessageEnvelope"/> — because only the caller has the keys.
 	/// </summary>
 	Task<InboxPage> FetchInboxAsync(string token, long sinceId, CancellationToken cancellationToken = default);
+
+	/// <summary>One message by its id, for a push too big to carry it.</summary>
+	Task<InboxMessage> FetchMessageAsync(string token, long messageId, CancellationToken cancellationToken = default);
 
 	Task<bool> MarkReadAsync(string token, long messageId, CancellationToken cancellationToken = default);
 
@@ -94,14 +98,13 @@ public interface IFellowshipClient
 	Task<bool> UpdatePushTokenAsync(string token, string pushToken, CancellationToken cancellationToken = default);
 
 	/// <summary>
-	/// Present a new public key after the platform invalidated the old
-	/// keypair.
+	/// Present new public keys after the platform invalidated the old ones.
 	///
-	/// <para><b>Messages sealed to the old key don't come back.</b> The server can't read
+	/// <para><b>Messages sealed to the old keys don't come back.</b> The server can't read
 	/// them, so nothing can seal them again. Only messages sent from now on reach the new
-	/// key.</para>
+	/// keys.</para>
 	/// </summary>
-	Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, CancellationToken cancellationToken = default);
+	Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, DeviceKeys keys, CancellationToken cancellationToken = default);
 
 	/// <summary>
 	/// Report that this handset cannot open its messages.
@@ -130,7 +133,7 @@ public sealed record SignInStart
 	public string Nonce { get; init; } = string.Empty;
 }
 
-/// <summary>What enrolling this handset needs: a credential, and its new public key.</summary>
+/// <summary>What enrolling this handset needs: a credential, and its new keys.</summary>
 public sealed record EnrolmentRequest
 {
 	/// <summary>The state issued at start (Apple).</summary>
@@ -155,37 +158,32 @@ public sealed record EnrolmentRequest
 	/// </summary>
 	public string Password { get; init; } = string.Empty;
 
-	/// <summary>Base64 SubjectPublicKeyInfo for this handset's new keypair.</summary>
-	public required string PublicKey { get; init; }
+	/// <summary>This handset's new keys. Only the public halves are sent.</summary>
+	public required DeviceKeys Keys { get; init; }
 
 	/// <summary>Something a member will recognise in the Devices list.</summary>
 	public string Label { get; init; } = string.Empty;
 
 	/// <summary>
 	/// The device to take over instead of enrolling, from a backup. Empty for an
-	/// ordinary sign-in. <see cref="PublicKey"/> is still needed, because a device
+	/// ordinary sign-in. <see cref="Keys"/> are still needed, because a device
 	/// that can't be taken over enrols as new with the same sign-in.
 	/// </summary>
 	public string TakeOverDeviceId { get; init; } = string.Empty;
 
-	/// <summary>The public half of the backup's key, which the device has to hold now.</summary>
-	public string TakeOverPublicKey { get; init; } = string.Empty;
-
 	/// <summary>
-	/// The backup's private key, as PKCS#8 PEM. It never leaves the phone: it signs
-	/// a statement naming this sign-in, which shows the server that the phone holds
-	/// the key and not only the public half every sender is given. Empty sends no
-	/// signature, which Fellowship still accepts for now.
+	/// The backup's keys. They never leave the phone: they sign a statement naming this
+	/// sign-in, which shows the server that the phone holds the device's private key.
 	/// </summary>
-	public string TakeOverPrivateKey { get; init; } = string.Empty;
+	public DeviceKeys? TakeOverKeys { get; init; }
 
 	public required string Platform { get; init; }
 
 	public string PushToken { get; init; } = string.Empty;
 
 	/// <summary>
-	/// A record prints its members by default, and this one carries a password and
-	/// a private key, so it prints neither.
+	/// A record prints its members by default, and this one carries a password, so it
+	/// doesn't.
 	/// </summary>
 	public override string ToString() =>
 		$"EnrolmentRequest {{ Platform = {Platform}, Label = {Label}, TakeOverDeviceId = {TakeOverDeviceId} }}";
@@ -268,13 +266,10 @@ public sealed record EnrolmentResult
 
 /// <summary>
 /// What replacing this handset's key needs: a fresh proof of who is holding it, as at
-/// enrolment, and the public half.
+/// enrolment.
 /// </summary>
 public sealed record RotateKeyRequest
 {
-	/// <summary>Base64 SubjectPublicKeyInfo for the new keypair.</summary>
-	public required string PublicKey { get; init; }
-
 	/// <summary>The state issued at start (Apple).</summary>
 	public string State { get; init; } = string.Empty;
 
@@ -333,57 +328,69 @@ public sealed record PasswordSetResult
 	public static PasswordSetResult Failed(string error) => new() { Error = error };
 }
 
-/// <summary>One sealed envelope, exactly as the server sends it.</summary>
+/// <summary>One sealed message, as the server sends it.</summary>
 public sealed record SealedMessage
 {
+	/// <summary>
+	/// The message's id. Outside the seal, which lets a handset page its poll
+	/// without opening anything.
+	/// </summary>
 	public required long Id { get; init; }
 
-	/// <summary>The <c>k</c> field: the content key, wrapped to this device.</summary>
-	public required string WrappedKey { get; init; }
+	/// <summary>
+	/// The envelope, or null for a push too big to carry it, which has to be
+	/// fetched. See <see cref="IFellowshipClient.FetchMessageAsync"/>.
+	/// </summary>
+	public required Envelope? Envelope { get; init; }
 
 	/// <summary>
-	/// The <c>p</c> field: nonce, tag, ciphertext, base64.
+	/// Who the server says sent it.
 	///
-	/// <para>The id beside these is not part of the envelope — it is what
-	/// lets a handset page its poll without opening anything.</para>
+	/// <para>The sender's phone writes the sealed payload, so what is inside is only
+	/// their word. The server sets this from the sender's sign-in, and a message that
+	/// disagrees with it does not open.</para>
 	/// </summary>
-	public required string Payload { get; init; }
+	public required long SenderMemberId { get; init; }
 
 	/// <summary>
-	/// Who the server says sent it, or null when it didn't say.
-	///
-	/// <para>On Firebase the sender's phone writes the sealed payload, so what is
-	/// inside is only their word. The server sets this from the sender's sign-in,
-	/// and a message that disagrees with it does not open.</para>
+	/// The message a push carried or pointed to, or null when the push was something
+	/// else. Its id and sender are checked against what is sealed.
 	/// </summary>
-	public long? SenderMemberId { get; init; }
-
-	/// <summary>
-	/// The envelope a push carried.
-	///
-	/// <para>A push from Fellowship has no <c>s</c>, and its id is left unread
-	/// because that one has always come from inside the payload. One from Firebase
-	/// has both, and they are checked against what is sealed.</para>
-	/// </summary>
-	/// <param name="wrappedKey">The <c>k</c> field.</param>
-	/// <param name="payload">The <c>p</c> field.</param>
-	/// <param name="id">The <c>id</c> field, if the push had one.</param>
-	/// <param name="sender">The <c>s</c> field, if the push had one.</param>
-	public static SealedMessage FromPush(string wrappedKey, string payload, string? id, string? sender)
+	/// <param name="data">The push's fields.</param>
+	public static SealedMessage? FromPush(IReadOnlyDictionary<string, string> data)
 	{
-		if (string.IsNullOrEmpty(sender))
+		ArgumentNullException.ThrowIfNull(data);
+
+		if (Number(data, "v") != Envelope.Version || Number(data, "id") is not (> 0 and var id) || Number(data, "s") is not { } sender)
 		{
-			return new SealedMessage { Id = 1, WrappedKey = wrappedKey, Payload = payload };
+			return null;
 		}
+
+		var ciphertext = data.GetValueOrDefault("c");
+		var payload = data.GetValueOrDefault("p");
 
 		return new SealedMessage
 		{
-			Id = long.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId) ? parsedId : 0,
-			WrappedKey = wrappedKey,
-			Payload = payload,
-			SenderMemberId = long.TryParse(sender, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSender) ? parsedSender : -1,
+			Id = id,
+			Envelope = string.IsNullOrEmpty(ciphertext) || string.IsNullOrEmpty(payload)
+				? null
+				: new Envelope(Envelope.Version, ciphertext, payload),
+			SenderMemberId = sender,
 		};
 	}
+
+	private static long? Number(IReadOnlyDictionary<string, string> data, string key) =>
+		long.TryParse(data.GetValueOrDefault(key), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+}
+
+/// <summary>What asking for one message answered.</summary>
+public sealed record InboxMessage
+{
+	/// <summary>The message, or null when there isn't one to open.</summary>
+	public SealedMessage? Message { get; init; }
+
+	/// <summary>The server answered, and no longer has it. False when it couldn't be asked.</summary>
+	public bool Gone { get; init; }
 }
 
 /// <summary>One page of the inbox.</summary>

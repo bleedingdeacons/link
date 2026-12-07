@@ -1,76 +1,23 @@
-using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text.Json;
+using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Tests;
 
 /// <summary>
-/// Seals a payload the way Fellowship's PHP sealer does.
+/// Messages sealed for a test, and the keys that open them.
 ///
-/// <para><b>Why the test builds the envelope rather than loading one.</b>
-/// The obvious alternative is a fixture produced by running the real PHP
-/// and committing the result. That was tried and dropped: the fixture has
-/// to carry the private key that opens it, and a private key in a public
-/// repository is what GitHub's push protection blocks and Semgrep flags —
-/// and a committed fixture is frozen at whatever moment somebody made
-/// it.</para>
-///
-/// <para>What keeps the two ends honest instead is that the format is
-/// written out twice, deliberately, and <b>each side's test does the
-/// other side's job</b>. This class is PHP's
-/// <c>MessageSealer::seal()</c> in C#; Fellowship's
-/// <c>MessageSealerTest</c> is <c>MessagePayloadCipher.Open()</c> in PHP.
-/// If either implementation drifts, the test on the *other* side of it
-/// goes red. Reach and Hand keep their contract honest the same way,
-/// which is the stronger argument for it: this is not a new idea being
-/// tried here.</para>
-///
-/// <para>So the details below — the 12-byte nonce, the 16-byte tag, the
-/// 32-byte content key, the gzip, and above all
-/// <see cref="RSAEncryptionPadding.OaepSHA1"/> — are not this file's
-/// opinion. They are a transcription, and changing one here without
-/// changing the PHP produces a passing test and a broken phone.</para>
+/// <para>Sealed with Principle, which is what Fellowship and Link both seal with. Its own
+/// test vectors are what hold its PHP and C# to the same format.</para>
 /// </summary>
 internal static class Sealing
 {
-	private const int NonceBytes = 12;
-	private const int TagBytes = 16;
-	private const int ContentKeyBytes = 32;
-
-	/// <summary>Key size Fellowship's floor requires.</summary>
-	public const int KeyBits = 2048;
-
-	/// <summary>A keypair, as a phone's key store would hold it.</summary>
-	internal sealed record Keypair(string PublicKey, string PrivateKeyPem);
-
-	internal static Keypair NewKeypair()
-	{
-		using var rsa = RSA.Create(KeyBits);
-
-		return new Keypair(Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()), rsa.ExportPkcs8PrivateKeyPem());
-	}
-
-	/// <summary>A sealed envelope and the private key that opens it.</summary>
-	internal sealed record Sealed
-	{
-		public required string WrappedKey { get; init; }
-
-		public required string Payload { get; init; }
-
-		public required string PrivateKeyPem { get; init; }
-
-		/// <summary>The envelope in the shape the REST client hands back.</summary>
-		public SealedMessage Envelope(long id = ExpectedId) => new()
-		{
-			Id = id,
-			WrappedKey = WrappedKey,
-			Payload = Payload,
-		};
-	}
-
 	/// <summary>The message id <see cref="Payload"/> carries.</summary>
 	public const long ExpectedId = 4242;
+
+	/// <summary>The member <see cref="Payload"/> says it is from.</summary>
+	public const long ExpectedSenderId = 8;
 
 	public const string ExpectedSubject = "Intergroup meeting moved";
 
@@ -80,85 +27,95 @@ internal static class Sealing
 
 	public const long ExpectedCreatedAt = 1788000000;
 
-	/// <summary>The payload Fellowship actually sends, so tests assert on real field names.</summary>
-	public static Dictionary<string, object> Payload() => new(StringComparer.Ordinal)
+	/// <summary>An envelope and the keys that open it.</summary>
+	internal sealed record Sealed(Envelope Envelope, DeviceKeys Keys)
 	{
-		["id"] = ExpectedId,
+		/// <summary>The envelope in the shape the client hands back.</summary>
+		public SealedMessage Message(long id = ExpectedId, long sender = ExpectedSenderId) =>
+			new() { Id = id, Envelope = Envelope, SenderMemberId = sender };
+
+		/// <summary>The same, as a push that is too big to carry it.</summary>
+		public static SealedMessage Pointer(long id = ExpectedId, long sender = ExpectedSenderId) =>
+			new() { Id = id, Envelope = null, SenderMemberId = sender };
+	}
+
+	/// <summary>The payload Fellowship actually sends, so tests assert on real field names.</summary>
+	public static Dictionary<string, object> Payload(long id = ExpectedId, long sender = ExpectedSenderId) => new(StringComparer.Ordinal)
+	{
+		["id"] = id,
 		["uuid"] = ExpectedUuid,
 		["subject"] = ExpectedSubject,
 		["body"] = "September intergroup is now the 14th, same room.",
 		["sender"] = ExpectedSender,
+		["sender_id"] = sender,
 		["created_at"] = ExpectedCreatedAt,
 		["reply_to"] = 0,
 	};
 
-	/// <summary>Seal a payload to a fresh keypair, and answer both halves.</summary>
-	public static Sealed Seal(IDictionary<string, object>? payload = null)
+	/// <summary>A phone's keys.</summary>
+	public static DeviceKeys NewKeys() => DeviceKeys.Generate(signing: true);
+
+	/// <summary>Seal to new keys.</summary>
+	public static Sealed Seal(Dictionary<string, object>? payload = null)
 	{
-		using var rsa = RSA.Create(KeyBits);
+		var keys = NewKeys();
 
-		var sealed_ = SealTo(rsa, payload ?? Payload());
-
-		return sealed_ with { PrivateKeyPem = rsa.ExportPkcs8PrivateKeyPem() };
+		return new Sealed(SealTo(keys, payload ?? Payload()), keys);
 	}
 
-	/// <summary>Seal to a keypair the caller already holds.</summary>
-	public static Sealed SealTo(RSA rsa, IDictionary<string, object> payload)
+	/// <summary>Seal to keys the caller already holds.</summary>
+	public static Envelope SealTo(DeviceKeys keys, Dictionary<string, object> payload) =>
+		MessageEnvelope.Seal(payload, PublicKeyOf(keys));
+
+	/// <summary>Seal any text at all, for any purpose, as somebody with the public key could.</summary>
+	public static Envelope SealText(DeviceKeys keys, string text, string purpose = EnvelopePurpose.LinkMessage) =>
+		EnvelopeSealer.Seal(text, PublicKeyOf(keys), purpose);
+
+	/// <summary>The envelope with one byte of its ciphertext or payload changed.</summary>
+	public static Envelope Tampered(Envelope envelope, bool payload)
 	{
-		ArgumentNullException.ThrowIfNull(rsa);
+		var bytes = Convert.FromBase64String(payload ? envelope.P : envelope.C);
+		bytes[^1] ^= 0xFF;
+		var changed = Convert.ToBase64String(bytes);
 
-		var json = JsonSerializer.SerializeToUtf8Bytes(payload);
-		var compressed = Deflate(json);
+		return payload ? envelope with { P = changed } : envelope with { C = changed };
+	}
 
-		// A fresh content key per message: GCM fails catastrophically on a
-		// repeated key/nonce pair, and never keeping one is what guarantees
-		// it never repeats.
-		var contentKey = RandomNumberGenerator.GetBytes(ContentKeyBytes);
-		var nonce = RandomNumberGenerator.GetBytes(NonceBytes);
-		var ciphertext = new byte[compressed.Length];
-		var tag = new byte[TagBytes];
+	/// <summary>A phone's key store, in memory.</summary>
+	/// <param name="keys">What it holds, or null for a phone with none.</param>
+	public static DeviceKeyStore Store(DeviceKeys? keys)
+	{
+		var vault = new MemoryVault();
 
-		using (var gcm = new AesGcm(contentKey, TagBytes))
+		if (keys is not null)
 		{
-			gcm.Encrypt(nonce, compressed, ciphertext, tag);
+			vault.Held["keys"] = keys.Export();
 		}
 
-		// The envelope Fellowship packs: nonce, tag, ciphertext, base64.
-		var packed = new byte[NonceBytes + TagBytes + ciphertext.Length];
-		nonce.CopyTo(packed, 0);
-		tag.CopyTo(packed, NonceBytes);
-		ciphertext.CopyTo(packed, NonceBytes + TagBytes);
-
-		// OaepSHA1, because that is the only OAEP PHP's
-		// openssl_public_encrypt() performs. See the class remarks.
-		var wrapped = rsa.Encrypt(contentKey, RSAEncryptionPadding.OaepSHA1);
-
-		return new Sealed
-		{
-			WrappedKey = Convert.ToBase64String(wrapped),
-			Payload = Convert.ToBase64String(packed),
-			PrivateKeyPem = string.Empty,
-		};
+		return new DeviceKeyStore(vault, "keys", signing: true);
 	}
 
-	/// <summary>A private key belonging to nobody in this test.</summary>
-	public static string StrangersPrivateKey()
+	private static XWingPublicKey PublicKeyOf(DeviceKeys keys) =>
+		XWingPublicKey.TryParse(keys.KemPublicKey, out var key) ? key : throw new InvalidOperationException("Not a key.");
+
+	private sealed class MemoryVault : ISecretVault
 	{
-		using var rsa = RSA.Create(KeyBits);
+		public Dictionary<string, string> Held { get; } = new(StringComparer.Ordinal);
 
-		return rsa.ExportPkcs8PrivateKeyPem();
-	}
+		public Task<string?> GetAsync(string name) => Task.FromResult(Held.GetValueOrDefault(name));
 
-	/// <summary>PHP's <c>gzencode</c>: gzip, not raw deflate.</summary>
-	private static byte[] Deflate(byte[] plaintext)
-	{
-		using var output = new MemoryStream();
-
-		using (var gzip = new GZipStream(output, CompressionMode.Compress, leaveOpen: true))
+		public Task SetAsync(string name, string value)
 		{
-			gzip.Write(plaintext, 0, plaintext.Length);
+			Held[name] = value;
+
+			return Task.CompletedTask;
 		}
 
-		return output.ToArray();
+		public Task RemoveAsync(string name)
+		{
+			Held.Remove(name);
+
+			return Task.CompletedTask;
+		}
 	}
 }

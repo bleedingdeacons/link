@@ -26,7 +26,7 @@ public sealed partial class SignInViewModel : ObservableObject
 	private readonly DeviceAuthService _auth;
 	private readonly FellowshipConfiguration _configuration;
 	private readonly FingerprintSignIn _fingerprint;
-	private readonly FirebaseSessionsOnly _sessions;
+	private readonly RetiredState _retired;
 	private readonly MessageBackup _backup;
 	private readonly IBackupFiles _backupFiles;
 
@@ -37,13 +37,13 @@ public sealed partial class SignInViewModel : ObservableObject
 		DeviceAuthService auth,
 		FellowshipConfiguration configuration,
 		FingerprintSignIn fingerprint,
-		FirebaseSessionsOnly sessions,
+		RetiredState retired,
 		MessageBackup backup,
 		IBackupFiles backupFiles)
 	{
 		_backup = backup;
 		_backupFiles = backupFiles;
-		_sessions = sessions;
+		_retired = retired;
 		_auth = auth;
 		_configuration = configuration;
 		_fingerprint = fingerprint;
@@ -196,10 +196,10 @@ public sealed partial class SignInViewModel : ObservableObject
 	/// </summary>
 	public void ShowWhySigningIn()
 	{
-		if (_sessions.RetiredOne && !_toldWhySigningIn)
+		if (_retired.SignedOut && !_toldWhySigningIn)
 		{
 			_toldWhySigningIn = true;
-			Notice = FirebaseSessionsOnly.Reason;
+			Notice = RetiredState.Reason;
 		}
 	}
 

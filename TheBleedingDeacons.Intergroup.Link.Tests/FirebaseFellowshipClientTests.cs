@@ -5,7 +5,8 @@ using System.Text.Json;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
-
+using TheBleedingDeacons.Principle;
+using TheBleedingDeacons.Principle.Keys;
 using Xunit;
 
 namespace TheBleedingDeacons.Intergroup.Link.Tests;
@@ -28,6 +29,15 @@ public sealed class FirebaseFellowshipClientTests
 
 	private static readonly string IdToken = Jwt(DeviceId, MemberId);
 
+	/// <summary>The identity sign-in's token, not the device's: a different uid, and an auth_time.</summary>
+	private static readonly string Identity = IdentityJwt("identity-uid", 1_764_400_000);
+
+	/// <summary>The new keys of the phone that is enrolling.</summary>
+	private static readonly DeviceKeys NewKeys = Sealing.NewKeys();
+
+	/// <summary>The keys a backup holds.</summary>
+	private static readonly DeviceKeys BackupKeys = Sealing.NewKeys();
+
 	private readonly FakeGoogle _google = new();
 	private readonly SiteStub _site = new();
 
@@ -40,7 +50,7 @@ public sealed class FirebaseFellowshipClientTests
 		var result = await Client().EnrolAsync(new EnrolmentRequest
 		{
 			FirebaseToken = "google-identity",
-			PublicKey = "spki",
+			Keys = NewKeys,
 			Platform = "android",
 			Label = "Pixel",
 		});
@@ -54,7 +64,7 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.Equal("Bearer google-identity", enrol.Authorization);
 
 		var data = JsonDocument.Parse(enrol.Body).RootElement.GetProperty("data");
-		Assert.Equal("spki", data.GetProperty("publicKey").GetString());
+		AssertPublicKeys(NewKeys, data);
 		Assert.Equal("android", data.GetProperty("platform").GetString());
 		Assert.Equal("Pixel", data.GetProperty("label").GetString());
 		Assert.False(data.TryGetProperty("pushToken", out _));
@@ -83,11 +93,12 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("/enrol", StringComparison.Ordinal));
 
 		var taking = _google.Only("/takeOverDevice");
-		Assert.Equal("Bearer google-identity", taking.Authorization);
+		Assert.Equal("Bearer " + Identity, taking.Authorization);
 
 		var data = JsonDocument.Parse(taking.Body).RootElement.GetProperty("data");
 		Assert.Equal(DeviceId, data.GetProperty("deviceId").GetString());
-		Assert.Equal("backup-spki", data.GetProperty("publicKey").GetString());
+		Assert.False(data.TryGetProperty("kemPublicKey", out _));
+		Assert.False(data.TryGetProperty("signingPublicKey", out _));
 		Assert.Equal("ios", data.GetProperty("platform").GetString());
 		Assert.Equal("New phone", data.GetProperty("label").GetString());
 		Assert.Equal("push", data.GetProperty("pushToken").GetString());
@@ -99,7 +110,7 @@ public sealed class FirebaseFellowshipClientTests
 	{
 		_google.Enrols();
 
-		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", PublicKey = "spki", Platform = "android" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", Keys = NewKeys, Platform = "android" });
 
 		Assert.False(result.TookOver);
 		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("takeOverDevice", StringComparison.Ordinal));
@@ -109,7 +120,6 @@ public sealed class FirebaseFellowshipClientTests
 	[InlineData("fellowship_key_mismatch")]
 	[InlineData("fellowship_no_such_device")]
 	[InlineData("fellowship_device_revoked")]
-	[InlineData("fellowship_bad_public_key")]
 	public async Task ADeviceThatCanNotBeTakenOverEnrolsAsNewWithTheSameSignIn(string reason)
 	{
 		_google.Enrols();
@@ -121,11 +131,13 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.False(result.TookOver);
 
 		var enrol = _google.Only("/enrol");
-		Assert.Equal("Bearer google-identity", enrol.Authorization);
+		Assert.Equal("Bearer " + Identity, enrol.Authorization);
 
-		// Its own new key, not the backup's.
+		// Its own new keys, not the backup's, and the takeover's proof left behind.
 		var data = JsonDocument.Parse(enrol.Body).RootElement.GetProperty("data");
-		Assert.Equal("new-spki", data.GetProperty("publicKey").GetString());
+		AssertPublicKeys(NewKeys, data);
+		Assert.False(data.TryGetProperty("keySignature", out _));
+		Assert.False(data.TryGetProperty("deviceId", out _));
 
 		// The same statement, asked for once, carried to both.
 		Assert.Single(_site.MemberAskedWith);
@@ -155,7 +167,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.Enrols();
 		_site.MemberAnswer = Attestation.NotReached("Could not reach the intergroup. Check your connection and try again.");
 
-		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", PublicKey = "spki", Platform = "android" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", Keys = NewKeys, Platform = "android" });
 
 		Assert.False(result.Succeeded);
 		Assert.Contains("Could not reach the intergroup", result.Error, StringComparison.Ordinal);
@@ -168,16 +180,16 @@ public sealed class FirebaseFellowshipClientTests
 		// Firebase refuses an Apple credential presented twice.
 		_google.Enrols();
 		_google.Routes["/takeOverDevice"] = _ => Refusal("fellowship_key_mismatch", "No.");
-		_google.Routes["signInWithIdp"] = _ => FakeGoogle.Json("""{"idToken":"apple-identity","refreshToken":"r","expiresIn":"3600"}""");
+		_google.Routes["signInWithIdp"] = _ => FakeGoogle.Json($$"""{"idToken":"{{Identity}}","refreshToken":"r","expiresIn":"3600"}""");
 
 		var result = await Client().EnrolAsync(new EnrolmentRequest
 		{
 			IdToken = "apple-token",
 			State = "state",
-			PublicKey = "new-spki",
+			Keys = NewKeys,
 			Platform = "ios",
 			TakeOverDeviceId = DeviceId,
-			TakeOverPublicKey = "backup-spki",
+			TakeOverKeys = BackupKeys,
 		});
 
 		Assert.True(result.Succeeded);
@@ -211,188 +223,91 @@ public sealed class FirebaseFellowshipClientTests
 	}
 
 	[Fact]
-	public async Task AKeyThatCouldNotBeReadSkipsTheTakeover()
-	{
-		_google.Enrols();
-
-		var result = await Client().EnrolAsync(TakingOver() with { TakeOverPublicKey = string.Empty });
-
-		Assert.True(result.Succeeded);
-		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("takeOverDevice", StringComparison.Ordinal));
-	}
-
-	[Fact]
 	public async Task ATakeoverIsSignedWithTheBackupsKeyForExactlyThisSignIn()
 	{
 		_google.TakesOver();
-		var backup = Sealing.NewKeypair();
 
-		// The identity sign-in's token, not the device's: a different uid, and an auth_time.
-		var identity = IdentityJwt("identity-uid", 1_764_400_000);
-
-		var result = await Client().EnrolAsync(TakingOver() with
-		{
-			FirebaseToken = identity,
-			TakeOverPublicKey = backup.PublicKey,
-			TakeOverPrivateKey = backup.PrivateKeyPem,
-		});
+		var result = await Client().EnrolAsync(TakingOver());
 
 		Assert.True(result.TookOver);
 
-		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
-		var signature = Convert.FromBase64String(data.GetProperty("keySignature").GetString()!);
+		var signature = KeySignature();
 
-		Assert.True(Verifies(backup.PublicKey, $"takeover:{DeviceId}:identity-uid:1764400000", signature));
+		Assert.True(Verifies(BackupKeys, $"takeover:{DeviceId}:identity-uid:1764400000", signature));
 
 		// Bound to this sign-in: not the device's uid, not another sign-in's time.
-		Assert.False(Verifies(backup.PublicKey, $"takeover:{DeviceId}:{DeviceId}:1764400000", signature));
-		Assert.False(Verifies(backup.PublicKey, $"takeover:{DeviceId}:identity-uid:1764400001", signature));
-		Assert.False(Verifies(backup.PublicKey, $"takeover:d_other:identity-uid:1764400000", signature));
+		Assert.False(Verifies(BackupKeys, $"takeover:{DeviceId}:{DeviceId}:1764400000", signature));
+		Assert.False(Verifies(BackupKeys, $"takeover:{DeviceId}:identity-uid:1764400001", signature));
+		Assert.False(Verifies(BackupKeys, $"takeover:d_other:identity-uid:1764400000", signature));
+		Assert.False(Verifies(NewKeys, $"takeover:{DeviceId}:identity-uid:1764400000", signature));
 
-		// The private key is used here and never sent.
-		Assert.DoesNotContain(_google.Requests, r => r.Body.Contains("PRIVATE KEY", StringComparison.Ordinal));
+		// The private keys are used here and never sent.
+		Assert.DoesNotContain(_google.Requests, r => r.Body.Contains("principle-keys", StringComparison.Ordinal));
+		Assert.All(
+			BackupKeys.Export().Split(':')[1..],
+			seed => Assert.DoesNotContain(_google.Requests, r => r.Body.Contains(seed, StringComparison.Ordinal)));
 	}
 
 	[Fact]
 	public async Task AnIdentityTokenWithOnlyAUserIdStillNamesTheSignIn()
 	{
 		_google.TakesOver();
-		var backup = Sealing.NewKeypair();
 		var claims = JsonSerializer.SerializeToUtf8Bytes(new { user_id = "identity-uid", auth_time = 1_764_400_000 });
 
 		await Client().EnrolAsync(TakingOver() with
 		{
 			FirebaseToken = "e30." + System.Buffers.Text.Base64Url.EncodeToString(claims) + ".signature",
-			TakeOverPublicKey = backup.PublicKey,
-			TakeOverPrivateKey = backup.PrivateKeyPem,
 		});
 
-		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
-
-		Assert.True(Verifies(
-			backup.PublicKey,
-			$"takeover:{DeviceId}:identity-uid:1764400000",
-			Convert.FromBase64String(data.GetProperty("keySignature").GetString()!)));
+		Assert.True(Verifies(BackupKeys, $"takeover:{DeviceId}:identity-uid:1764400000", KeySignature()));
 	}
 
-	[Fact]
-	public async Task AnEnrolmentWithNoTakeoverSendsNoSignature()
+	public static TheoryData<string, DeviceKeys?> TakeoversThatCanNotBeProved() => new()
 	{
-		_google.Enrols();
-
-		await Client().EnrolAsync(new EnrolmentRequest
-		{
-			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
-			PublicKey = "spki",
-			Platform = "android",
-		});
-
-		var data = JsonDocument.Parse(_google.Only("/enrol").Body).RootElement.GetProperty("data");
-		Assert.False(data.TryGetProperty("keySignature", out _));
-	}
+		{ "google-identity", BackupKeys },
+		{ "e30.not-base64!.signature", BackupKeys },
+		{ "e30.e30.signature", BackupKeys },
+		{ Identity, null },
+		{ Identity, DeviceKeys.Generate(signing: false) },
+	};
 
 	[Theory]
-	[InlineData("not a key")]
-	[InlineData("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----")]
-	[InlineData("")]
-	public async Task AKeyThatCanNotSignStillTakesOverUnproven(string privateKey)
-	{
-		// Fellowship still accepts a takeover without a signature, and records it as
-		// unproven, so a key that can't sign doesn't stop the sign-in.
-		_google.TakesOver();
-
-		var result = await Client().EnrolAsync(TakingOver() with
-		{
-			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
-			TakeOverPrivateKey = privateKey,
-		});
-
-		Assert.True(result.TookOver);
-
-		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
-		Assert.False(data.TryGetProperty("keySignature", out _));
-	}
-
-	[Theory]
-	[InlineData("google-identity")]
-	[InlineData("e30.not-base64!.signature")]
-	[InlineData("e30.e30.signature")]
-	public async Task ATokenThatCanNotBeReadSendsNoSignature(string identity)
+	[MemberData(nameof(TakeoversThatCanNotBeProved), DisableDiscoveryEnumeration = true)]
+	public async Task ATakeoverThatCanNotBeProvedIsNotAskedForAndThePhoneEnrolsAsNew(string identity, DeviceKeys? keys)
 	{
 		_google.TakesOver();
-		var backup = Sealing.NewKeypair();
 
-		var result = await Client().EnrolAsync(TakingOver() with
-		{
-			FirebaseToken = identity,
-			TakeOverPublicKey = backup.PublicKey,
-			TakeOverPrivateKey = backup.PrivateKeyPem,
-		});
-
-		Assert.True(result.TookOver);
-
-		var data = JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data");
-		Assert.False(data.TryGetProperty("keySignature", out _));
-	}
-
-	[Fact]
-	public async Task ASignatureTheServerRefusesEnrolsAsNew()
-	{
-		// A signature that doesn't verify comes back as a key mismatch.
-		_google.Enrols();
-		_google.Routes["/takeOverDevice"] = _ => Refusal("fellowship_key_mismatch", "No.");
-		var backup = Sealing.NewKeypair();
-
-		var result = await Client().EnrolAsync(TakingOver() with
-		{
-			FirebaseToken = IdentityJwt("identity-uid", 1_764_400_000),
-			TakeOverPublicKey = backup.PublicKey,
-			TakeOverPrivateKey = backup.PrivateKeyPem,
-		});
+		var result = await Client().EnrolAsync(TakingOver() with { FirebaseToken = identity, TakeOverKeys = keys });
 
 		Assert.True(result.Succeeded);
 		Assert.False(result.TookOver);
-		Assert.False(JsonDocument.Parse(_google.Only("/enrol").Body).RootElement.GetProperty("data").TryGetProperty("keySignature", out _));
+		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("takeOverDevice", StringComparison.Ordinal));
+
+		AssertPublicKeys(NewKeys, JsonDocument.Parse(_google.Only("/enrol").Body).RootElement.GetProperty("data"));
 	}
 
 	[Fact]
 	public void AnEnrolmentRequestNeverPrintsItsSecrets()
 	{
-		var backup = Sealing.NewKeypair();
-		var request = TakingOver() with { Password = "hunter2-password", TakeOverPrivateKey = backup.PrivateKeyPem };
-
-		var printed = request.ToString();
+		var printed = (TakingOver() with { Password = "hunter2-password" }).ToString();
 
 		Assert.Contains(DeviceId, printed, StringComparison.Ordinal);
-		Assert.DoesNotContain("PRIVATE KEY", printed, StringComparison.Ordinal);
 		Assert.DoesNotContain("hunter2-password", printed, StringComparison.Ordinal);
+		Assert.DoesNotContain("principle-keys", printed, StringComparison.Ordinal);
 	}
 
-	[Fact]
-	public async Task TheCrossCheckVectorVerifies()
+	private string KeySignature() =>
+		JsonDocument.Parse(_google.Only("/takeOverDevice").Body).RootElement.GetProperty("data").GetProperty("keySignature").GetString()!;
+
+	private static bool Verifies(DeviceKeys keys, string statement, string signature) => MlDsa65.Verify(
+		Encoding.UTF8.GetBytes(statement),
+		Convert.FromBase64String(signature),
+		Convert.FromBase64String(keys.SigningPublicKey!));
+
+	private static void AssertPublicKeys(DeviceKeys keys, JsonElement data)
 	{
-		// Fixtures/takeover-signature-vector.json: one signature made by .NET's
-		// SignData(SHA256, Pss), with only the public half kept. Fellowship's
-		// Functions verify the same file, so the two ends are checked against one
-		// another rather than each against itself.
-		using var vector = JsonDocument.Parse(
-			await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "takeover-signature-vector.json")));
-		var root = vector.RootElement;
-		var publicKey = root.GetProperty("publicKey").GetString()!;
-		var statement = root.GetProperty("statement").GetString()!;
-		var signature = Convert.FromBase64String(root.GetProperty("keySignature").GetString()!);
-
-		Assert.Matches("^takeover:d_[0-9a-f]+:[^:]+:[0-9]+$", statement);
-		Assert.True(Verifies(publicKey, statement, signature));
-		Assert.False(Verifies(publicKey, statement + "0", signature));
-	}
-
-	private static bool Verifies(string publicKey, string statement, byte[] signature)
-	{
-		using var rsa = RSA.Create();
-		rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
-
-		return rsa.VerifyData(Encoding.UTF8.GetBytes(statement), signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+		Assert.Equal(keys.KemPublicKey, data.GetProperty("kemPublicKey").GetString());
+		Assert.Equal(keys.SigningPublicKey, data.GetProperty("signingPublicKey").GetString());
 	}
 
 	private static string IdentityJwt(string uid, long authTime)
@@ -404,13 +319,13 @@ public sealed class FirebaseFellowshipClientTests
 
 	private static EnrolmentRequest TakingOver() => new()
 	{
-		FirebaseToken = "google-identity",
-		PublicKey = "new-spki",
+		FirebaseToken = Identity,
+		Keys = NewKeys,
 		Platform = "ios",
 		Label = "New phone",
 		PushToken = "push",
 		TakeOverDeviceId = DeviceId,
-		TakeOverPublicKey = "backup-spki",
+		TakeOverKeys = BackupKeys,
 	};
 
 	[Fact]
@@ -418,7 +333,7 @@ public sealed class FirebaseFellowshipClientTests
 	{
 		_google.Enrols();
 
-		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", PublicKey = "spki", Platform = "ios" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", Keys = NewKeys, Platform = "ios" });
 
 		Assert.True(result.Succeeded);
 		Assert.Equal(string.Empty, result.Session!.MemberName);
@@ -437,7 +352,7 @@ public sealed class FirebaseFellowshipClientTests
 		{
 			Email = "dave@example.org",
 			Password = "correct horse battery",
-			PublicKey = "spki",
+			Keys = NewKeys,
 			Platform = "android",
 		});
 
@@ -457,7 +372,7 @@ public sealed class FirebaseFellowshipClientTests
 			HttpStatusCode.Unauthorized,
 			"""{"code":"fellowship_bad_credentials","message":"That address and password do not match."}""");
 
-		var result = await Client().EnrolAsync(new EnrolmentRequest { Email = "a@b.c", Password = "nope", PublicKey = "spki", Platform = "android" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { Email = "a@b.c", Password = "nope", Keys = NewKeys, Platform = "android" });
 
 		Assert.Equal("That address and password do not match.", result.Error);
 		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("/enrol", StringComparison.Ordinal));
@@ -476,7 +391,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.Enrols();
 		_google.Routes["signInWithIdp"] = _ => FakeGoogle.Json("""{"idToken":"apple-identity","refreshToken":"r","expiresIn":"3600"}""");
 
-		await Client().EnrolAsync(new EnrolmentRequest { IdToken = "apple-token", State = start.State, PublicKey = "spki", Platform = "ios" });
+		await Client().EnrolAsync(new EnrolmentRequest { IdToken = "apple-token", State = start.State, Keys = NewKeys, Platform = "ios" });
 
 		var postBody = JsonDocument.Parse(_google.Only("signInWithIdp").Body).RootElement.GetProperty("postBody").GetString();
 		Assert.Contains("id_token=apple-token", postBody, StringComparison.Ordinal);
@@ -492,7 +407,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task NoCredentialAtAllAsksNothingOfAnybody()
 	{
-		var result = await Client().EnrolAsync(new EnrolmentRequest { PublicKey = "spki", Platform = "android" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { Keys = NewKeys, Platform = "android" });
 
 		Assert.False(result.Succeeded);
 		Assert.Empty(_google.Requests);
@@ -507,7 +422,7 @@ public sealed class FirebaseFellowshipClientTests
 			new FellowshipConfiguration { BaseUrl = "https://aa-bristol.org" },
 			_site);
 
-		var result = await client.EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", PublicKey = "spki", Platform = "android" });
+		var result = await client.EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", Keys = NewKeys, Platform = "android" });
 
 		Assert.Contains("no Firebase configuration", result.Error, StringComparison.Ordinal);
 		Assert.Empty(_google.Requests);
@@ -555,7 +470,7 @@ public sealed class FirebaseFellowshipClientTests
 			HttpStatusCode.Forbidden,
 			"""{"error":{"status":"PERMISSION_DENIED","message":"That address does not match a member record.","details":{"reason":"fellowship_not_a_member"}}}""");
 
-		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", PublicKey = "spki", Platform = "android" });
+		var result = await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "x", Keys = NewKeys, Platform = "android" });
 
 		Assert.Equal("That address does not match a member record.", result.Error);
 	}
@@ -669,7 +584,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.SignedIn();
 		_google.InboxAnswers($$$$$$"""
 			[
-				{"document":{"name":"x/inbox/{{{{{{MessageId}}}}}}","fields":{"k":{"stringValue":"key"},"p":{"stringValue":"sealed"},"seq":{"integerValue":"{{{{{{MessageId}}}}}}"},"senderMemberId":{"integerValue":"8"}}}},
+				{"document":{"name":"x/inbox/{{{{{{MessageId}}}}}}","fields":{"v":{"integerValue":"1"},"c":{"stringValue":"cipher"},"p":{"stringValue":"sealed"},"seq":{"integerValue":"{{{{{{MessageId}}}}}}"},"senderMemberId":{"integerValue":"8"}}}},
 				{"document":{"name":"x/inbox/2","fields":{"seq":{"integerValue":"2"}}}}
 			]
 			""");
@@ -678,8 +593,7 @@ public sealed class FirebaseFellowshipClientTests
 
 		var envelope = Assert.Single(page.Messages);
 		Assert.Equal(MessageId, envelope.Id);
-		Assert.Equal("key", envelope.WrappedKey);
-		Assert.Equal("sealed", envelope.Payload);
+		Assert.Equal(new Envelope(1, "cipher", "sealed"), envelope.Envelope);
 		Assert.Equal(8, envelope.SenderMemberId);
 		Assert.False(page.More);
 	}
@@ -708,6 +622,48 @@ public sealed class FirebaseFellowshipClientTests
 		var page = await Client().FetchInboxAsync(RefreshToken, MessageId);
 
 		Assert.True(page.More);
+	}
+
+	[Fact]
+	public async Task OneMessageIsReadFromThisPhonesInbox()
+	{
+		_google.SignedIn();
+		_google.Routes["/inbox/"] = _ => FakeGoogle.Json(
+			$$$$$$"""{"name":"x","fields":{"v":{"integerValue":"1"},"c":{"stringValue":"cipher"},"p":{"stringValue":"sealed"},"seq":{"integerValue":"{{{{{{MessageId}}}}}}"},"senderMemberId":{"integerValue":"8"}}}""");
+
+		var fetched = await Client().FetchMessageAsync(RefreshToken, MessageId);
+
+		Assert.Equal(new SealedMessage { Id = MessageId, Envelope = new Envelope(1, "cipher", "sealed"), SenderMemberId = 8 }, fetched.Message);
+		Assert.False(fetched.Gone);
+
+		var read = _google.Only("/inbox/");
+		Assert.Equal("GET", read.Method);
+		Assert.StartsWith("https://firestore.googleapis.com/", read.Url, StringComparison.Ordinal);
+		Assert.EndsWith($"/documents/devices/{DeviceId}/inbox/{MessageId}", read.Url, StringComparison.Ordinal);
+		Assert.Equal("Bearer " + IdToken, read.Authorization);
+		Assert.Empty(read.Body);
+	}
+
+	[Theory]
+	[InlineData(HttpStatusCode.NotFound, true)]
+	[InlineData(HttpStatusCode.Forbidden, false)]
+	[InlineData(HttpStatusCode.ServiceUnavailable, false)]
+	public async Task OnlyAMessageTheServerDoesNotHaveIsGone(HttpStatusCode status, bool gone)
+	{
+		_google.SignedIn();
+		_google.Routes["/inbox/"] = _ => new FakeReply(status, "{}");
+
+		Assert.Equal(new InboxMessage { Gone = gone }, await Client().FetchMessageAsync(RefreshToken, MessageId));
+	}
+
+	[Fact]
+	public async Task AMessageIsNotGoneBecauseThePhoneIsOffline()
+	{
+		_google.SignedIn();
+		_google.ThrowsFor = "/inbox/";
+		_google.Throws = new HttpRequestException("offline");
+
+		Assert.Equal(new InboxMessage(), await Client().FetchMessageAsync(RefreshToken, MessageId));
 	}
 
 	[Fact]
@@ -937,8 +893,8 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task EachDeviceGetsItsOwnEnvelopeAndNoneOfItIsReadable()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
-		using var ann = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
+		var ann = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -981,10 +937,7 @@ public sealed class FirebaseFellowshipClientTests
 		var envelopes = data.GetProperty("envelopes");
 		Assert.Equal(2, envelopes.GetArrayLength());
 
-		var opened = LinkMessage.FromPayload(MessagePayloadCipher.Open(
-			envelopes[1].GetProperty("k").GetString()!,
-			envelopes[1].GetProperty("p").GetString()!,
-			ann.ExportPkcs8PrivateKeyPem())!);
+		var opened = Opened(envelopes[1], ann);
 
 		Assert.Equal("d_ann", envelopes[1].GetProperty("deviceId").GetString());
 		Assert.NotNull(opened);
@@ -998,16 +951,13 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.False(opened.IsRead);
 
 		// Sealed to one device, so another's key doesn't open it.
-		Assert.Null(MessagePayloadCipher.Open(
-			envelopes[1].GetProperty("k").GetString()!,
-			envelopes[1].GetProperty("p").GetString()!,
-			sue.ExportPkcs8PrivateKeyPem()));
+		Assert.Null(Opened(envelopes[1], sue));
 	}
 
 	[Fact]
 	public async Task AStaleAudienceIsResolvedAndSealedAgainOnce()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -1040,7 +990,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task AnAudienceTheSiteWillNotVouchForIsRefusedInItsOwnWords()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -1058,7 +1008,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task ASiteThatCanNotBeReachedWhileSendingSaysTheMessageWasNotSent()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -1074,7 +1024,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task AnAudienceStillStaleAfterTheRetryGivesUp()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -1091,7 +1041,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task OtherRefusedSendsAreNotRetried()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
@@ -1117,21 +1067,42 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.DoesNotContain(_google.Requests, r => r.Url.EndsWith("/sendMessage", StringComparison.Ordinal));
 	}
 
-	[Fact]
-	public async Task AMessageTooLongForAPushIsRefusedWithWordsToActOn()
+	[Theory]
+	[InlineData(6_000, true)] // Too long for a push, which points to it instead.
+	[InlineData(60_000, false)]
+	[InlineData(600_000, false)] // Too long to seal at all.
+	public async Task AMessageIsRefusedOnlyWhenTheServerWouldNotTakeIt(int bytes, bool sent)
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
-
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
-		_google.Resolves(MessageId, ("d_sue", sue));
+		_google.Resolves(MessageId, ("d_sue", Sealing.NewKeys()));
+		_google.Sends(MessageId);
 
 		// Random, so that gzip can't shrink it.
-		var body = Convert.ToBase64String(RandomNumberGenerator.GetBytes(6000));
+		var body = Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
 
 		var result = await Client().SendAsync(RefreshToken, new SendRequest { Subject = "s", Body = body, MemberIds = [8] });
 
-		Assert.Contains("too long", result.Error, StringComparison.Ordinal);
+		Assert.Equal(sent, result.Succeeded);
+		Assert.Equal(sent, _google.Requests.Any(r => r.Url.EndsWith("/sendMessage", StringComparison.Ordinal)));
+
+		if (!sent)
+		{
+			Assert.Contains("too long", result.Error, StringComparison.Ordinal);
+		}
+	}
+
+	[Fact]
+	public async Task ADeviceWhoseKeyIsNotOneStopsTheSend()
+	{
+		_google.SignedIn();
+		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = MemberId, Name = "Dave B" }] };
+		_google.Routes["/resolveAudience"] = _ => FakeGoogle.Json(
+			$$$"""{"result":{"id":{{{MessageId}}},"devices":[{"deviceId":"d_sue","memberId":8,"kemPublicKey":"not a key"}],"members":1,"reachable":1}}""");
+
+		var result = await Client().SendAsync(RefreshToken, new SendRequest { Subject = "s", Body = "b", MemberIds = [8] });
+
+		Assert.Equal("The message could not be sent.", result.Error);
 		Assert.DoesNotContain(_google.Requests, r => r.Url.EndsWith("/sendMessage", StringComparison.Ordinal));
 	}
 
@@ -1149,7 +1120,7 @@ public sealed class FirebaseFellowshipClientTests
 	[Fact]
 	public async Task AMemberTheDirectoryDoesNotListSealsNoName()
 	{
-		using var sue = RSA.Create(Sealing.KeyBits);
+		var sue = Sealing.NewKeys();
 
 		_google.SignedIn();
 		_site.Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = 99, Name = "Somebody else" }] };
@@ -1161,10 +1132,7 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.True(result.Succeeded);
 
 		var envelope = JsonDocument.Parse(_google.Only("/sendMessage").Body).RootElement.GetProperty("data").GetProperty("envelopes")[0];
-		var opened = LinkMessage.FromPayload(MessagePayloadCipher.Open(
-			envelope.GetProperty("k").GetString()!,
-			envelope.GetProperty("p").GetString()!,
-			sue.ExportPkcs8PrivateKeyPem())!);
+		var opened = Opened(envelope, sue);
 
 		Assert.Equal(string.Empty, opened!.Sender);
 	}
@@ -1192,7 +1160,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.SignedIn();
 		_google.Routes["/replaceKey"] = _ => FakeGoogle.Json($$$$$$"""{"result":{"deviceId":"{{{{{{DeviceId}}}}}}"}}""");
 
-		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "google-identity", PublicKey = "new-key" });
+		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "google-identity" }, NewKeys);
 
 		Assert.True(result.Succeeded);
 
@@ -1201,7 +1169,7 @@ public sealed class FirebaseFellowshipClientTests
 
 		var data = JsonDocument.Parse(call.Body).RootElement.GetProperty("data");
 		Assert.Equal(DeviceId, data.GetProperty("deviceId").GetString());
-		Assert.Equal("new-key", data.GetProperty("publicKey").GetString());
+		AssertPublicKeys(NewKeys, data);
 		Assert.Equal(["google-identity"], _site.MemberAskedWith);
 		Assert.Equal(MemberAttestation, data.GetProperty("attestation").GetString());
 	}
@@ -1213,7 +1181,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.Routes["/replaceKey"] = _ => FakeGoogle.Json($$$$$$"""{"result":{"deviceId":"{{{{{{DeviceId}}}}}}"}}""");
 		_site.MemberAnswer = Attestation.Refused("Sign in as the member this phone belongs to.");
 
-		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "google-identity", PublicKey = "new-key" });
+		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "google-identity" }, NewKeys);
 
 		Assert.Equal("Sign in as the member this phone belongs to.", result.Error);
 		Assert.DoesNotContain(_google.Requests, r => r.Url.Contains("/replaceKey", StringComparison.Ordinal));
@@ -1225,7 +1193,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.SignedIn();
 		_google.Routes["/replaceKey"] = _ => Refusal("fellowship_not_a_member", "Sign in as the member this phone belongs to.");
 
-		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "x", PublicKey = "new-key" });
+		var result = await Client().RotateKeyAsync(RefreshToken, new RotateKeyRequest { FirebaseToken = "x" }, NewKeys);
 
 		Assert.Equal("Sign in as the member this phone belongs to.", result.Error);
 	}
@@ -1259,39 +1227,6 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.Equal(IdToken, _site.DirectoryAskedWith);
 	}
 
-	[Fact]
-	public void ASealedMessageOpensTheWayFellowshipsDo()
-	{
-		using var rsa = RSA.Create(Sealing.KeyBits);
-
-		var envelope = MessageSealer.Seal(Sealing.Payload(), Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()));
-		var opened = MessagePayloadCipher.Open(envelope.WrappedKey, envelope.Payload, rsa.ExportPkcs8PrivateKeyPem());
-
-		Assert.NotNull(opened);
-		Assert.Equal(Sealing.ExpectedSubject, opened["subject"].GetString());
-		Assert.Equal(Sealing.ExpectedId, opened["id"].GetInt64());
-	}
-
-	[Fact]
-	public void SealingTwiceSharesNothing()
-	{
-		using var rsa = RSA.Create(Sealing.KeyBits);
-		var key = Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo());
-
-		var first = MessageSealer.Seal(Sealing.Payload(), key);
-		var second = MessageSealer.Seal(Sealing.Payload(), key);
-
-		Assert.NotEqual(first.WrappedKey, second.WrappedKey);
-		Assert.NotEqual(first.Payload, second.Payload);
-	}
-
-	[Fact]
-	public void AKeyThatIsNotOneIsRefused()
-	{
-		Assert.Throws<FormatException>(() => MessageSealer.Seal(Sealing.Payload(), "not base64!"));
-		Assert.ThrowsAny<CryptographicException>(() => MessageSealer.Seal(Sealing.Payload(), Convert.ToBase64String([1, 2, 3])));
-	}
-
 	private static readonly Dictionary<string, string> AppHeaders = new(StringComparer.Ordinal)
 	{
 		["X-Android-Package"] = "org.thebleedingdeacons.intergroup.link",
@@ -1305,7 +1240,7 @@ public sealed class FirebaseFellowshipClientTests
 		// is, and that refusal stopped every sign-in.
 		_google.Enrols();
 
-		await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", PublicKey = "spki", Platform = "android" });
+		await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", Keys = NewKeys, Platform = "android" });
 
 		var signIn = _google.Only("signInWithCustomToken");
 		Assert.Equal("org.thebleedingdeacons.intergroup.link", signIn.Headers["X-Android-Package"]);
@@ -1330,7 +1265,7 @@ public sealed class FirebaseFellowshipClientTests
 		_google.Enrols();
 		_google.Routes["/auth/identity/password"] = _ => FakeGoogle.Json("""{"token":"pw-custom"}""");
 
-		await Client().EnrolAsync(new EnrolmentRequest { Email = "a@example.org", Password = "pw", PublicKey = "spki", Platform = "android" });
+		await Client().EnrolAsync(new EnrolmentRequest { Email = "a@example.org", Password = "pw", Keys = NewKeys, Platform = "android" });
 
 		Assert.All(
 			_google.Requests.Where(r => r.Url.Contains("signInWithCustomToken", StringComparison.Ordinal)),
@@ -1343,7 +1278,7 @@ public sealed class FirebaseFellowshipClientTests
 		// The site and the Functions aren't Google's key checks, and have no need of it.
 		_google.Enrols();
 
-		await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", PublicKey = "spki", Platform = "android" });
+		await Client().EnrolAsync(new EnrolmentRequest { FirebaseToken = "google-identity", Keys = NewKeys, Platform = "android" });
 
 		Assert.DoesNotContain("X-Android-Cert", _google.Only("/enrol").Headers.Keys);
 	}
@@ -1383,9 +1318,17 @@ public sealed class FirebaseFellowshipClientTests
 		HttpStatusCode.BadRequest,
 		JsonSerializer.Serialize(new { error = new { status = "FAILED_PRECONDITION", message, details = new { reason } } }));
 
+	/// <summary>One of the envelopes sent, opened by a phone.</summary>
+	private static LinkMessage? Opened(JsonElement envelope, DeviceKeys keys) => MessageEnvelope.Open(
+		new Envelope(
+			envelope.GetProperty("v").GetInt32(),
+			envelope.GetProperty("c").GetString()!,
+			envelope.GetProperty("p").GetString()!),
+		keys);
+
 	private static string InboxRows(long first, int count) =>
 		"[" + string.Join(',', Enumerable.Range(0, count).Select(i =>
-			$$$$$$"""{"document":{"fields":{"k":{"stringValue":"k"},"p":{"stringValue":"p"},"seq":{"integerValue":"{{{{{{first + i}}}}}}"},"senderMemberId":{"integerValue":"8"}}}}""")) + "]";
+			$$$$$$"""{"document":{"fields":{"v":{"integerValue":"1"},"c":{"stringValue":"c"},"p":{"stringValue":"p"},"seq":{"integerValue":"{{{{{{first + i}}}}}}"},"senderMemberId":{"integerValue":"8"}}}}""")) + "]";
 
 	private static string Jwt(string deviceId, long memberId)
 	{
@@ -1436,13 +1379,13 @@ public sealed class FirebaseFellowshipClientTests
 			Routes["signInWithCustomToken"] = _ => Json($$$$$$"""{"idToken":"{{{{{{IdToken}}}}}}","refreshToken":"{{{{{{RefreshToken}}}}}}","expiresIn":"3600"}""");
 		}
 
-		public void Resolves(long id, params (string DeviceId, RSA Key)[] devices)
+		public void Resolves(long id, params (string DeviceId, DeviceKeys Keys)[] devices)
 		{
 			var listed = devices.Select(d => new
 			{
 				deviceId = d.DeviceId,
 				memberId = 8,
-				publicKey = Convert.ToBase64String(d.Key.ExportSubjectPublicKeyInfo()),
+				kemPublicKey = d.Keys.KemPublicKey,
 			});
 
 			var answer = JsonSerializer.Serialize(new { result = new { id, devices = listed, members = devices.Length + 1, reachable = devices.Length } });

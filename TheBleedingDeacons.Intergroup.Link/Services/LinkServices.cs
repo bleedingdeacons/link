@@ -4,6 +4,8 @@ using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 using TheBleedingDeacons.Intergroup.Link.Support;
+using TheBleedingDeacons.Principle.Keys;
+using TheBleedingDeacons.Principle.Maui;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services;
 
@@ -25,7 +27,8 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 public static class LinkServices
 {
 	private const string HistoryKeyName = "link_history_key";
-	private const string HistoryFileName = "messages.bin";
+	private const string HistoryFileName = "history.bin";
+	private const string DeviceKeysName = "link_device_keys";
 
 	private static readonly Lock Gate = new();
 
@@ -39,7 +42,7 @@ public static class LinkServices
 	private static HttpClient? _http;
 #pragma warning restore S1450
 	private static IFellowshipClient? _client;
-	private static FirebaseSessionsOnly? _sessions;
+	private static ISessionStore? _sessions;
 	private static IDeviceKeyStore? _keys;
 	private static IMessageHistory? _history;
 	private static IMessageService? _messages;
@@ -76,13 +79,13 @@ public static class LinkServices
 		}
 	}
 
-	public static FirebaseSessionsOnly Sessions
+	public static ISessionStore Sessions
 	{
 		get
 		{
 			lock (Gate)
 			{
-				return _sessions ??= new FirebaseSessionsOnly(new SessionStore(), Keys);
+				return _sessions ??= new SessionStore();
 			}
 		}
 	}
@@ -93,7 +96,7 @@ public static class LinkServices
 		{
 			lock (Gate)
 			{
-				return _keys ??= new DeviceKeyStore();
+				return _keys ??= new SecureDeviceKeyStore(new SecureDeviceKeyStoreOptions { Name = DeviceKeysName, Signing = true });
 			}
 		}
 	}

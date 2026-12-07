@@ -26,8 +26,7 @@ public sealed class HandsetSteps(World world)
 	/// <summary>
 	/// A platform that has invalidated the keystore entry. Fellowship is
 	/// not told and cannot tell — it goes on sealing to the public half it
-	/// holds, which is exactly why <c>FakeDeviceKeyStore</c> keeps that
-	/// half where it was.
+	/// holds.
 	/// </summary>
 	[Given(@"^this handset has lost its key$")]
 	public async Task LostItsKey() => await world.Keys.ClearAsync();

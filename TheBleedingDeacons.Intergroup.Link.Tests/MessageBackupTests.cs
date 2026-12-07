@@ -4,6 +4,7 @@ using System.Text.Json;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle.Keys;
 using Xunit;
 
 namespace TheBleedingDeacons.Intergroup.Link.Tests;
@@ -22,8 +23,8 @@ public sealed class MessageBackupTests : IDisposable
 	private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
 	private readonly MemorySessions _sessions = new() { Session = new DeviceSession { Token = Token, DeviceId = 3, MemberId = 7, MemberName = "Dave B" } };
 	private readonly MemorySettings _settings = new();
-	private readonly MemoryKeys _keys = new();
-	private readonly Sealing.Keypair _oldPhone = Sealing.NewKeypair();
+	private readonly DeviceKeyStore _keys = Sealing.Store(Sealing.NewKeys());
+	private readonly DeviceKeys _oldPhone = Sealing.NewKeys();
 	private readonly JsonMessageHistory _history;
 
 	public MessageBackupTests()
@@ -212,7 +213,7 @@ public sealed class MessageBackupTests : IDisposable
 	}
 
 	[Fact]
-	public async Task A_backup_says_which_device_it_came_from_and_holds_its_key()
+	public async Task A_backup_says_which_device_it_came_from_and_holds_its_keys()
 	{
 		await _history.AdoptAsync(7);
 		await _sessions.SaveAsync(_sessions.Session! with { FirebaseDeviceId = "d_old" });
@@ -221,7 +222,7 @@ public sealed class MessageBackupTests : IDisposable
 
 		var device = BackupFile.Open(made!.File, Passphrase)!.Device!;
 		Assert.Equal("d_old", device.Id);
-		Assert.Equal(_keys.Pair.PrivateKeyPem, device.PrivateKey);
+		Assert.Equal(await HeldAsync(), device.Keys);
 	}
 
 	[Fact]
@@ -264,18 +265,18 @@ public sealed class MessageBackupTests : IDisposable
 	public async Task Restoring_in_settings_leaves_this_phones_key_alone()
 	{
 		var file = await BackupFromAnotherPhoneAsync();
-		var before = _keys.Pair.PrivateKeyPem;
+		var before = await HeldAsync();
 
 		await Subject.RestoreAsync(file, Passphrase);
 
-		Assert.Equal(before, _keys.Pair.PrivateKeyPem);
+		Assert.Equal(before, await HeldAsync());
 	}
 
 	[Fact]
 	public async Task A_held_backup_changes_nothing_until_the_sign_in()
 	{
 		var file = await BackupFromAnotherPhoneAsync();
-		var before = _keys.Pair.PrivateKeyPem;
+		var before = await HeldAsync();
 		var subject = Subject;
 
 		var held = await subject.HoldForSignInAsync(file, Passphrase);
@@ -285,7 +286,7 @@ public sealed class MessageBackupTests : IDisposable
 		Assert.True(subject.IsHolding);
 		Assert.False(held.Succeeded);
 		Assert.Empty(await _history.AllAsync());
-		Assert.Equal(before, _keys.Pair.PrivateKeyPem);
+		Assert.Equal(before, await HeldAsync());
 	}
 
 	[Fact]
@@ -307,35 +308,18 @@ public sealed class MessageBackupTests : IDisposable
 		var subject = Subject;
 		await subject.HoldForSignInAsync(file, Passphrase);
 
-		var aimed = subject.AimedAtHeldDevice(new EnrolmentRequest { PublicKey = "this-phones-new-key", Platform = "android" });
+		var keys = Sealing.NewKeys();
+		var aimed = subject.AimedAtHeldDevice(new EnrolmentRequest { Keys = keys, Platform = "android" });
 
 		Assert.Equal("d_old", aimed.TakeOverDeviceId);
-		Assert.Equal(_oldPhone.PublicKey, aimed.TakeOverPublicKey);
-		Assert.Equal(_oldPhone.PrivateKeyPem, aimed.TakeOverPrivateKey);
-		Assert.Equal("this-phones-new-key", aimed.PublicKey);
-	}
-
-	[Fact]
-	public async Task A_held_key_that_can_not_be_read_enrols_as_new_and_sends_no_key()
-	{
-		await _history.AdoptAsync(7);
-		await _sessions.SaveAsync(_sessions.Session! with { FirebaseDeviceId = "d_old" });
-		await _keys.ImportAsync("not a key");
-		var made = await Subject.MakeAsync(Passphrase);
-		var subject = Subject;
-		await subject.HoldForSignInAsync(made!.File, Passphrase);
-
-		var request = new EnrolmentRequest { PublicKey = "key", Platform = "android" };
-		var aimed = subject.AimedAtHeldDevice(request);
-
-		Assert.Same(request, aimed);
-		Assert.Empty(aimed.TakeOverPrivateKey);
+		Assert.Equal(_oldPhone.Export(), aimed.TakeOverKeys!.Export());
+		Assert.Same(keys, aimed.Keys);
 	}
 
 	[Fact]
 	public async Task With_nothing_held_an_enrolment_is_left_as_it_was()
 	{
-		var request = new EnrolmentRequest { PublicKey = "key", Platform = "android" };
+		var request = new EnrolmentRequest { Keys = Sealing.NewKeys(), Platform = "android" };
 
 		Assert.Same(request, Subject.AimedAtHeldDevice(request));
 		Assert.Null(await Subject.FinishHeldAsync(tookOver: false));
@@ -351,7 +335,7 @@ public sealed class MessageBackupTests : IDisposable
 		var held = await subject.HoldForSignInAsync(made!.File, Passphrase);
 
 		Assert.Equal(MessageBackup.WillJoinAsNew, held.Message);
-		Assert.Empty(subject.AimedAtHeldDevice(new EnrolmentRequest { PublicKey = "key", Platform = "android" }).TakeOverDeviceId);
+		Assert.Empty(subject.AimedAtHeldDevice(new EnrolmentRequest { Keys = Sealing.NewKeys(), Platform = "android" }).TakeOverDeviceId);
 	}
 
 	[Fact]
@@ -361,10 +345,10 @@ public sealed class MessageBackupTests : IDisposable
 		var subject = Subject;
 		await subject.HoldForSignInAsync(file, Passphrase);
 
-		await subject.KeepHeldKeyAsync();
+		await subject.KeepHeldKeysAsync();
 		var restored = await subject.FinishHeldAsync(tookOver: true);
 
-		Assert.Equal(_oldPhone.PrivateKeyPem, _keys.Pair.PrivateKeyPem);
+		Assert.Equal(_oldPhone.Export(), await HeldAsync());
 		Assert.True(restored!.Succeeded);
 		Assert.StartsWith(MessageBackup.TookOver, restored.Message, StringComparison.Ordinal);
 		Assert.Equal([12L], (await _history.AllAsync()).Select(m => m.Id));
@@ -387,13 +371,13 @@ public sealed class MessageBackupTests : IDisposable
 	public async Task A_refused_takeover_still_restores_the_messages_and_keeps_the_new_key()
 	{
 		var file = await BackupFromAnotherPhoneAsync();
-		var before = _keys.Pair.PrivateKeyPem;
+		var before = await HeldAsync();
 		var subject = Subject;
 		await subject.HoldForSignInAsync(file, Passphrase);
 
 		var restored = await subject.FinishHeldAsync(tookOver: false);
 
-		Assert.Equal(before, _keys.Pair.PrivateKeyPem);
+		Assert.Equal(before, await HeldAsync());
 		Assert.True(restored!.Succeeded);
 		Assert.StartsWith(MessageBackup.CouldNotTakeOver, restored.Message, StringComparison.Ordinal);
 		Assert.Equal([12L], (await _history.AllAsync()).Select(m => m.Id));
@@ -424,13 +408,13 @@ public sealed class MessageBackupTests : IDisposable
 		subject.ForgetHeld();
 
 		Assert.False(subject.IsHolding);
-		Assert.Empty(subject.AimedAtHeldDevice(new EnrolmentRequest { PublicKey = "key", Platform = "android" }).TakeOverDeviceId);
+		Assert.Empty(subject.AimedAtHeldDevice(new EnrolmentRequest { Keys = Sealing.NewKeys(), Platform = "android" }).TakeOverDeviceId);
 	}
 
 	[Fact]
-	public async Task A_v1_backup_can_be_held_and_joins_as_new()
+	public async Task A_backup_from_a_phone_with_no_keys_can_be_held_and_joins_as_new()
 	{
-		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v1.linkbackup"));
+		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v3.linkbackup"));
 		await _history.AdoptAsync(7);
 		var subject = Subject;
 
@@ -452,7 +436,7 @@ public sealed class MessageBackupTests : IDisposable
 		await _history.SaveAsync([new LinkMessage { Id = 12, Subject = "Train times", Body = "Meet at nine" }]);
 		await _history.MarkPolledAsync(12);
 		await _sessions.SaveAsync(_sessions.Session! with { FirebaseDeviceId = "d_old" });
-		await _keys.ImportAsync(_oldPhone.PrivateKeyPem);
+		await _keys.ReplaceAsync(_oldPhone);
 
 		var made = await Subject.MakeAsync(Passphrase);
 
@@ -547,8 +531,8 @@ public sealed class MessageBackupTests : IDisposable
 		Assert.DoesNotContain(names, n => n.Contains("secret", StringComparison.OrdinalIgnoreCase));
 		Assert.DoesNotContain(names, n => n.Contains("fingerprint", StringComparison.OrdinalIgnoreCase));
 
-		// Version 2's two names and nothing else: the device, and its key.
-		Assert.Equal(new SortedSet<string>(AllowedNames.Concat(["device", "privateKey"]), StringComparer.Ordinal), names);
+		// The device and its keys, and nothing else.
+		Assert.Equal(new SortedSet<string>(AllowedNames.Concat(["device", "keys"]), StringComparer.Ordinal), names);
 	}
 
 	[Fact]
@@ -570,12 +554,12 @@ public sealed class MessageBackupTests : IDisposable
 	}
 
 	[Fact]
-	public async Task A_v1_backup_still_restores()
+	public async Task A_v3_backup_still_restores()
 	{
-		// Made once by BackupFile at format version 1 and committed, and it
+		// Made once by BackupFile at format version 3 and committed, and it
 		// is not to be regenerated: the point of it is that the bytes are old.
-		// See Fixtures/backup-v1.md.
-		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v1.linkbackup"));
+		// See Fixtures/backup-v3.md.
+		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v3.linkbackup"));
 
 		await _history.AdoptAsync(7);
 
@@ -607,9 +591,9 @@ public sealed class MessageBackupTests : IDisposable
 	}
 
 	[Fact]
-	public async Task The_v1_fixture_holds_no_key_and_no_token()
+	public async Task The_v3_fixture_holds_no_key_and_no_token()
 	{
-		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v1.linkbackup"));
+		var file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "backup-v3.linkbackup"));
 
 		var json = Encoding.UTF8.GetString(BackupBytes.Read(file).Plaintext("fixture passphrase, test messages only"));
 
@@ -618,11 +602,11 @@ public sealed class MessageBackupTests : IDisposable
 		Collect(document.RootElement, names);
 
 		Assert.Equal(AllowedNames, names);
-		Assert.DoesNotContain("PRIVATE KEY", json, StringComparison.OrdinalIgnoreCase);
+		Assert.DoesNotContain("principle-keys", json, StringComparison.OrdinalIgnoreCase);
 	}
 
 	/// <summary>
-	/// Every property name a version 1 backup may hold. A new one fails this
+	/// Every property name the version 3 fixture may hold. A new one fails this
 	/// test, so that it goes in on purpose or not at all.
 	/// </summary>
 	private static readonly SortedSet<string> AllowedNames = new(
@@ -642,6 +626,9 @@ public sealed class MessageBackupTests : IDisposable
 			"style", "sound", "onlyRegistered", "pullToRefresh",
 		],
 		StringComparer.Ordinal);
+
+	/// <summary>The keys this phone holds, as text.</summary>
+	private async Task<string> HeldAsync() => (await _keys.LoadAsync())!.Export();
 
 	private static void Collect(JsonElement element, SortedSet<string> names)
 	{
@@ -682,42 +669,6 @@ public sealed class MessageBackupTests : IDisposable
 		public Task ClearAsync()
 		{
 			Session = null;
-
-			return Task.CompletedTask;
-		}
-	}
-
-	private sealed class MemoryKeys : IDeviceKeyStore
-	{
-		public Sealing.Keypair Pair { get; private set; } = Sealing.NewKeypair();
-
-		private bool _cleared;
-
-		public Task<bool> HasKeyAsync() => Task.FromResult(!_cleared);
-
-		public Task<string> RegenerateAsync()
-		{
-			Pair = Sealing.NewKeypair();
-			_cleared = false;
-
-			return Task.FromResult(Pair.PublicKey);
-		}
-
-		public Task<string> ImportAsync(string privateKeyPem)
-		{
-			Pair = new Sealing.Keypair(new BackupDevice { PrivateKey = privateKeyPem }.PublicKey(), privateKeyPem);
-			_cleared = false;
-
-			return Task.FromResult(Pair.PublicKey);
-		}
-
-		public Task<string> PublicKeyAsync() => Task.FromResult(_cleared ? string.Empty : Pair.PublicKey);
-
-		public Task<string> PrivateKeyAsync() => Task.FromResult(_cleared ? string.Empty : Pair.PrivateKeyPem);
-
-		public Task ClearAsync()
-		{
-			_cleared = true;
 
 			return Task.CompletedTask;
 		}

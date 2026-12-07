@@ -25,12 +25,11 @@ public static class MauiProgram
 		//
 		// MAUI's own default is AfterFirstUnlock, which is included in
 		// encrypted device backups and restores onto a different device. For
-		// Link that would carry the RSA private key, the history key and the
-		// session token onto a handset the intergroup never enrolled — the
-		// same outcome AndroidManifest.xml's allowBackup="false" comment
-		// describes as precisely what the enrolment flow exists to prevent,
-		// and it would make "the private half never leaves the handset"
-		// untrue. ThisDeviceOnly has identical unlock semantics, which
+		// Link that would carry the history key and the session token onto a
+		// handset the intergroup never enrolled — the same outcome
+		// AndroidManifest.xml's allowBackup="false" comment describes as
+		// precisely what the enrolment flow exists to prevent. Principle keeps
+		// this phone's own keys the same way. ThisDeviceOnly has identical unlock semantics, which
 		// matters because a push can arrive on a locked phone, and excludes
 		// the item from migration.
 		//
@@ -161,8 +160,8 @@ public static class MauiProgram
 		// is per-instance.
 		builder.Services.AddSingleton(LinkServices.Configuration);
 		builder.Services.AddSingleton(LinkServices.Client);
-		builder.Services.AddSingleton<ISessionStore>(LinkServices.Sessions);
 		builder.Services.AddSingleton(LinkServices.Sessions);
+		builder.Services.AddSingleton(RemoveRetiredState());
 		builder.Services.AddSingleton(LinkServices.Keys);
 		builder.Services.AddSingleton(LinkServices.History);
 		builder.Services.AddSingleton(LinkServices.Messages);
@@ -292,5 +291,21 @@ public static class MauiProgram
 		}
 
 		return app;
+	}
+
+	/// <summary>
+	/// Remove what this phone kept before Link's update. Here, so that it is gone before
+	/// the app asks whether anybody is signed in.
+	/// </summary>
+	private static RetiredState RemoveRetiredState()
+	{
+		var retired = new RetiredState(
+			FileSystem.AppDataDirectory,
+			SecureStorage.GetAsync,
+			static name => SecureStorage.Remove(name));
+
+		retired.RemoveAsync().GetAwaiter().GetResult();
+
+		return retired;
 	}
 }

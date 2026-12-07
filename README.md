@@ -33,63 +33,46 @@ is all the app puts there.
 
 ## The encryption, stated precisely
 
-On first attach Link generates an RSA-2048 keypair in the platform
-keystore. The public half goes to Fellowship at enrolment; **the private
-half stays on the handset**, unless the member makes a backup, which carries it
-sealed under their passphrase. Everything the server sends this device is
-sealed to that key.
+Link generates its keys when it enrols, and keeps them in the platform's
+secure storage. The public halves go to Fellowship; **the private halves stay
+on the handset**, unless the member makes a backup, which carries them sealed
+under their passphrase. There are two:
 
-**Fellowship can still read your messages** — bodies are stored in plain
-text server-side, which is what makes committee broadcasts, the message
-log and GDPR audit possible. This is not end-to-end encryption and must
-not be described as such. What the server does *not* hold is any
-handset's private key, so a payload it sealed and pushed yesterday is one
-it cannot open today.
+- **X-Wing**, which is ML-KEM-768 and X25519 together. Every message to this
+  handset is sealed to it. It is post-quantum: a message recorded today can't
+  be opened later by a quantum computer.
+- **ML-DSA-65**, which signs. A new phone restoring a backup signs with it to
+  show it holds the old phone's keys before taking its place.
+
+**A sending phone seals its own messages**, once to each device, so neither
+Firebase nor WordPress sees them. A message written in WordPress admin is
+sealed there, so WordPress sees that one.
 
 ### The envelope
 
-Two fields arrive, by push or by poll:
+Three fields, by push or by poll:
 
 | Field | What |
 | --- | --- |
-| `k` | A fresh 32-byte AES content key, RSA-OAEP to this device, base64 |
-| `p` | The payload, gzipped then AES-256-GCM: 12-byte nonce, 16-byte tag, ciphertext, base64 |
+| `v` | The format, `1` |
+| `c` | The X-Wing ciphertext, base64 |
+| `p` | The message as JSON, gzipped then AES-256-GCM, base64 |
 
-RSA-2048 with OAEP encrypts 214 bytes — less than a paragraph — so the
-scheme is hybrid. A fresh content key per message is not caution for its
-own sake: GCM fails catastrophically if a key and nonce are ever reused,
-and the surest way never to reuse one is never to keep one.
+It is [Principle](https://github.com/bleedingdeacons/principle)'s envelope,
+which Fellowship, Freedom and Monitor use too. Link calls it through
+`MessageEnvelope`, and Principle's own test vectors are what hold the PHP and
+the C# to one format. The purpose, `link-message`, is part of the seal, so
+something sealed for another app does not open here.
 
-**OAEP uses SHA-1, deliberately.** PHP's `openssl_public_encrypt()` with
-`OPENSSL_PKCS1_OAEP_PADDING` uses SHA-1 for the OAEP hash and MGF1, with
-no way to request SHA-256 through the API PHP exposes.
-`MessagePayloadCipher` matches it with `RSAEncryptionPadding.OaepSHA1`.
-SHA-1's collision weakness is a *signature* problem; OAEP relies on
-preimage resistance, which is intact. **Changing that one line to
-`OaepSHA256` without changing the server produces a message that arrives
-on a phone and silently will not open.**
+**A message too long for a push** (FCM carries 4 KB, and `c` is 1,496
+characters of it) sends one without `c` and `p`. Link then reads the
+message from its inbox in Firebase, never from WordPress, so receiving goes on
+working while the site is down. If it has already been swept, the message is shown as
+unavailable.
 
-The gzip is not tidiness — sealing and base64'ing the largest payload the
-server will accept overflows FCM's 4KB limit without it.
-
-### How that is actually verified
-
-The format is written out twice on purpose, and **each side's test does
-the other side's job**. `Sealing.cs` here is Fellowship's PHP sealer
-transcribed into C#, and `MessagePayloadCipherTests` opens what it
-produces with the shipping cipher. On the server, `MessageSealerTest`
-opens an envelope *in PHP* the way this app opens one. Drift on either
-side turns the test on the opposite side red.
-
-No fixture is committed, and that is deliberate: a fixture would have to
-carry the private key that opens it, and a private key in a public
-repository is what push protection blocks and Semgrep flags.
-
-`Link.Specs` carries its own copy of the sealer, and that is unavoidable
-rather than sloppy: `Sealing.cs` is `internal` to a test project, and
-nothing can reference a test project. Do not merge the two into a shared
-one — the copies are lean on purpose, and the thing being protected here
-is that neither of them seals by calling the code under test.
+**Anything from before this is removed.** On the first start after the update,
+`RetiredState` removes the old session, RSA keys and messages, and the member
+signs in again.
 
 ## Push is the fast path, not the reliable one
 
@@ -244,9 +227,10 @@ file is made, in `MessageBackup`'s words.
 
 **Nothing in it signs in.** It holds no token, so
 `android:allowBackup="false"` stays, for the reason written in the manifest. It
-does hold the phone's private key, which opens messages and proves nothing, and
-Settings says so before a file is made. So the passphrase is what stands between
-somebody holding the file and that key. A test holds the file's property names to
+does hold the phone's private keys, which open its messages and, with a sign-in as
+the same member, let another phone take its place. Settings says so before a file is
+made. So the passphrase is what stands between somebody holding the file and those
+keys. A test holds the file's property names to
 an exact list, so a new one goes in on purpose or not at all. Fingerprint sign-in
 is left out too: only a finger this phone has matched turns it on.
 
@@ -258,7 +242,7 @@ big-endian:
 | Offset | Size | What |
 | --- | --- | --- |
 | 0 | 4 | `LKBK` |
-| 4 | 2 | Format version, 2 |
+| 4 | 2 | Format version, 3 |
 | 6 | 4 | PBKDF2-SHA256 iterations, 600,000 |
 | 10 | 16 | Salt, random |
 | 26 | 12 | Nonce, random |
@@ -275,18 +259,17 @@ composed to NFC, because iOS and Android can spell the same accented letter as
 different bytes.
 
 **A wrong passphrase and a damaged file get one message**, because GCM cannot
-tell them apart. A backup from a later version of Link gets it too, and the
+tell them apart. A backup from a different version of Link gets it too, and the
 message says so.
 
 `BackupFile` is the format and takes bytes and a passphrase. `MessageBackup` is
 the rules. Both are in Link.Core and tested there. `IBackupFiles` is the app's
 seam over the sheet and the picker, with a half per head. `BackupFileTests` reads
 the layout again without calling the shipping code, and
-`Fixtures/backup-v1.linkbackup` is a version 1 file committed so that every later
-version has to go on restoring it. Version 2 has the same layout and adds the
-device to the JSON. A version 1 file has no device, so it restores the messages
-and the phone joins as new. The sealer has no fixture because one would have to
-carry a private key. This one holds test messages and no key.
+`Fixtures/backup-v3.linkbackup` is a version 3 file committed so that every later
+version has to go on restoring it. It holds test messages and no keys. **Versions 1
+and 2 are refused**: they came from before the post-quantum keys, and neither their
+devices nor their messages exist any more.
 
 ### Moving to a new phone
 
@@ -294,10 +277,10 @@ carry a private key. This one holds test messages and no key.
 holds it until the member signs in. That sign-in takes the old phone's place:
 
 1. The `takeOverDevice` Function checks the sign-in, that the device is this
-   member's and still live, and that its public key matches the backup's.
+   member's and still live, and that the backup's key signed this sign-in.
 2. The old phone is cut off at once, even with a token that hasn't expired, and
-   the device moves to this phone with its id, key and inbox.
-3. Link keeps the backup's key, saves the session, joins the history, and the first
+   the device moves to this phone with its id, keys and inbox.
+3. Link keeps the backup's keys, saves the session, joins the history, and the first
    sync starts from the backup's mark, so what arrived since then still comes.
 
 **If it can't take over, this phone enrols as new** with the same sign-in, and the
@@ -308,7 +291,7 @@ credential can't be presented twice. Not being a member, or no network, stops th
 sign-in instead.
 
 **Restoring in Settings moves nothing.** A phone already signed in gets the messages
-and keeps its own device and key, and if the file came from another phone Link says
+and keeps its own device and keys, and if the file came from another phone Link says
 that phone stays signed in.
 
 ### Restoring merges
@@ -394,7 +377,7 @@ cannot read.
 
 So Link reports it (`POST /auth/device/key-fault`), the message list
 shows a banner, the intergroup's Devices screen shows the handset in red,
-and Settings generates a new keypair and presents the public half. The
+and Settings generates new keys and presents the public halves. The
 device row survives, so nobody has to re-enrol.
 
 **And then they come back**, which this file claimed the opposite of
@@ -561,21 +544,11 @@ Store Connect, and Beta App Review, which may want Apple's own button style
 (`ASAuthorizationAppleIDButton`) for *Continue with Apple* rather than the
 plain `Button` the sign-in page draws.
 
-**Hardware-backed keys.** `DeviceKeyStore` generates the keypair in
-managed code and keeps the private half in `SecureStorage`, which on
-Android is a preferences file encrypted by a hardware-backed Android
-Keystore key. That is meaningfully better than a file in app storage and
-meaningfully worse than a non-exportable key generated inside the TEE:
-here the private key exists as bytes in process memory whenever a message
-is opened, and a rooted device could read it.
-
-Moving generation into the Android Keystore proper is the next step —
-`RSA/ECB/OAEPWithSHA-1AndMGF1Padding` is supported there, which is
-exactly the padding Fellowship uses, so the wire format would not change.
-`IDeviceKeyStore` is the seam it goes behind and no caller would need
-touching. It was not done in the same pass that built the rest because it
-needs Java interop and a real device to test on, and a documented
-compromise beats an undocumented one.
+**Hardware-backed keys.** The keys are made in managed code and kept in
+`SecureStorage`, which on Android is a preferences file encrypted by a
+hardware-backed Android Keystore key. The private keys exist as bytes in process
+memory whenever a message is opened, so a rooted device could read them. Neither
+platform's keystore can hold an X-Wing key yet.
 
 **Attachments.** None, and none designed. FCM's 4KB data limit means a
 photo cannot travel in the envelope at all, so it would need a
@@ -941,7 +914,7 @@ key on the Firebase project; without one, those installs poll.
 **Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption`
 to `false`, matching the answer given for build 97, so builds go straight to
 testers instead of waiting under *Missing Compliance*. That is the answer
-for internal testing only. Link seals messages itself with RSA-OAEP and
+for internal testing only. Link seals messages itself with X-Wing and
 AES-256-GCM, beyond HTTPS, which usually counts as standard encryption
 and is recorded as *Yes*. The source being public may change that.
 Settle it, with advice, before external testing or the App Store.

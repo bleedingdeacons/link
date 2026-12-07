@@ -49,22 +49,20 @@ Feature: What counts as read, and whose business it is
       When the handset syncs
       Then message 12 is not read here
 
-  Rule: A pushed message is collected once more, and that copy carries the read flag
+  Rule: A pushed message is collected once more, and changes nothing
 
     A push does not move where the poll starts — see Delivery.feature,
     where a later push used to hide an earlier dropped one. So a message
     that arrived by push is fetched once more by the next poll. It is not
-    received twice: nothing new arrived, so nothing chimes. But the poll's
-    copy is sealed afresh with the read stamp, which a push, sealed once
-    at send, never carries.
+    received twice: nothing new arrived, so nothing chimes, and what this
+    phone already knows about it stands.
 
     Scenario: A pushed message is fetched again, but not received twice
       When message 12 arrives by push
-      And message 12 is waiting on the server, already read
+      And message 12 is waiting on the server
       And the handset syncs
       Then 0 messages were received
       And 1 message is held
-      And message 12 is read here
 
     Scenario: A read here survives the poll's unread copy
       When message 12 arrives by push

@@ -26,7 +26,7 @@ public sealed class ConversationSteps(World world)
 	{
 		var envelope = world.Envelope(id, replyTo: answering);
 
-		world.Opened = await world.Handset.ReceivePushAsync(envelope.WrappedKey, envelope.Payload);
+		world.Opened = await world.Handset.ReceivePushAsync(envelope);
 	}
 
 	[Given(@"^message (\d+), answering (\d+), is waiting on the server$")]
