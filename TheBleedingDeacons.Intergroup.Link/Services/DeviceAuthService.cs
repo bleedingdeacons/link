@@ -23,6 +23,7 @@ public sealed class DeviceAuthService
 {
 	private readonly IFellowshipClient _client;
 	private readonly IDeviceKeyStore _keys;
+	private readonly KeyGeneration _keyGeneration;
 	private readonly ISessionStore _sessions;
 	private readonly IPushRegistrar _push;
 	private readonly IMessageHistory _history;
@@ -37,6 +38,7 @@ public sealed class DeviceAuthService
 	public DeviceAuthService(
 		IFellowshipClient client,
 		IDeviceKeyStore keys,
+		KeyGeneration keyGeneration,
 		ISessionStore sessions,
 		IPushRegistrar push,
 		IAppleSignIn apple,
@@ -51,6 +53,7 @@ public sealed class DeviceAuthService
 		_nativeGoogle = nativeGoogle;
 		_client = client;
 		_keys = keys;
+		_keyGeneration = keyGeneration;
 		_sessions = sessions;
 		_push = push;
 		_history = history;
@@ -196,7 +199,7 @@ public sealed class DeviceAuthService
 		return await EnrolAsync(new EnrolmentRequest
 		{
 			FirebaseToken = signIn.IdToken,
-			Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
+			Keys = await _keyGeneration.GenerateAsync(cancellationToken).ConfigureAwait(false),
 			Platform = PlatformName(),
 			Label = DeviceLabel(),
 		}, cancellationToken).ConfigureAwait(false);
@@ -404,7 +407,7 @@ public sealed class DeviceAuthService
 		{
 			State = state,
 			IdToken = idToken,
-			Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
+			Keys = await _keyGeneration.GenerateAsync(cancellationToken).ConfigureAwait(false),
 			Platform = PlatformName(),
 			Label = DeviceLabel(),
 		}, cancellationToken).ConfigureAwait(false);
@@ -480,7 +483,7 @@ public sealed class DeviceAuthService
 			{
 				Email = email.Trim(),
 				Password = password,
-				Keys = await _keys.RegenerateAsync(cancellationToken).ConfigureAwait(false),
+				Keys = await _keyGeneration.GenerateAsync(cancellationToken).ConfigureAwait(false),
 				Platform = PlatformName(),
 				Label = DeviceLabel(),
 			}, cancellationToken).ConfigureAwait(false));

@@ -186,6 +186,17 @@ Feature: What only a phone can answer
       # Deleting it to reinstall does not — see the uninstall scenario
       # above. Anything past a demonstration wants the paid account.
 
+  Rule: A phone making its keys says so
+
+    KeyGenerationTests covers when the message is shown. That it is drawn,
+    with the spinner still turning, is the phone's to answer.
+
+    Scenario: Signing in shows the keys being made
+      Given a phone that is not signed in
+      When the member signs in
+      Then "Generating Security Key" appears under the spinner
+      And it has gone once the sign-in finishes
+
   Rule: Signing out behind a fingerprint keeps the phone on the list
 
     Once the first sign-in has enrolled a phone that reads fingerprints,

@@ -29,6 +29,8 @@ public sealed partial class SignInViewModel : ObservableObject
 	private readonly RetiredState _retired;
 	private readonly MessageBackup _backup;
 	private readonly IBackupFiles _backupFiles;
+	private readonly KeyGeneration _keyGeneration;
+	private readonly IUiDispatcher _ui;
 
 	/// <summary>The file chosen, until its passphrase has opened it.</summary>
 	private byte[]? _chosenBackup;
@@ -39,8 +41,12 @@ public sealed partial class SignInViewModel : ObservableObject
 		FingerprintSignIn fingerprint,
 		RetiredState retired,
 		MessageBackup backup,
-		IBackupFiles backupFiles)
+		IBackupFiles backupFiles,
+		KeyGeneration keyGeneration,
+		IUiDispatcher ui)
 	{
+		_keyGeneration = keyGeneration;
+		_ui = ui;
 		_backup = backup;
 		_backupFiles = backupFiles;
 		_retired = retired;
@@ -64,6 +70,11 @@ public sealed partial class SignInViewModel : ObservableObject
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(HasNotice))]
 	private string _notice = string.Empty;
+
+	/// <summary>What the spinner is waiting on, when there is more to say than that it's busy.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasProgress))]
+	private string _progress = string.Empty;
 
 	[ObservableProperty]
 	[NotifyCanExecuteChangedFor(nameof(SignInWithGoogleCommand))]
@@ -123,6 +134,8 @@ public sealed partial class SignInViewModel : ObservableObject
 	public bool HasError => !string.IsNullOrEmpty(Error);
 
 	public bool HasNotice => !string.IsNullOrEmpty(Notice);
+
+	public bool HasProgress => !string.IsNullOrEmpty(Progress);
 
 	/// <summary>
 	/// Whether this build knows which intergroup it belongs to.
@@ -441,7 +454,7 @@ public sealed partial class SignInViewModel : ObservableObject
 
 		try
 		{
-			var result = await signIn().ConfigureAwait(true);
+			var result = await ShowingKeyGenerationAsync(signIn).ConfigureAwait(true);
 
 			if (result.Succeeded)
 			{
@@ -483,6 +496,26 @@ public sealed partial class SignInViewModel : ObservableObject
 			Busy = false;
 		}
 	}
+
+	/// <summary>Sign in, saying so under the spinner while this phone's keys are made.</summary>
+	private async Task<EnrolmentResult> ShowingKeyGenerationAsync(Func<Task<EnrolmentResult>> signIn)
+	{
+		_keyGeneration.Changed += OnKeyGenerationChanged;
+
+		try
+		{
+			return await signIn().ConfigureAwait(true);
+		}
+		finally
+		{
+			_keyGeneration.Changed -= OnKeyGenerationChanged;
+			Progress = string.Empty;
+		}
+	}
+
+	/// <summary>Raised on whichever thread the sign-in has reached, so put on the main one.</summary>
+	private void OnKeyGenerationChanged(object? sender, EventArgs e) =>
+		_ui.Invoke(() => Progress = _keyGeneration.IsShown ? KeyGeneration.Message : string.Empty);
 
 	private bool CanSignIn() => !Busy && IsConfigured;
 }

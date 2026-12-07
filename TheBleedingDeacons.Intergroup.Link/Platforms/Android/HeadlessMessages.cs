@@ -70,6 +70,7 @@ internal static class HeadlessMessages
 		var auth = new DeviceAuthService(
 			LinkServices.Client,
 			LinkServices.Keys,
+			new KeyGeneration(LinkServices.Keys),
 			LinkServices.Sessions,
 			LinkServices.Push,
 			// Never used on this path — the push service registers a token,
