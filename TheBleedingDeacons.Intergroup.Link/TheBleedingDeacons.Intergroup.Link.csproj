@@ -112,8 +112,8 @@
 
 		<ApplicationTitle>Link</ApplicationTitle>
 		<ApplicationId>org.thebleedingdeacons.intergroup.link</ApplicationId>
-		<ApplicationDisplayVersion>1.57.0</ApplicationDisplayVersion>
-		<ApplicationVersion>104</ApplicationVersion>
+		<ApplicationDisplayVersion>1.58.0</ApplicationDisplayVersion>
+		<ApplicationVersion>105</ApplicationVersion>
 
 		<!--
 			Derive the assembly versions from the display version rather than
