@@ -4,7 +4,7 @@
 		The half of Link that has nothing to do with MAUI.
 
 		Everything here is plain .NET: the wire models, the Fellowship REST
-		client, the payload cipher, the message store. It exists as its own
+		client, the message store. It exists as its own
 		net10.0 library for one reason — a test project cannot reference the
 		app. The app's target frameworks are net10.0-android and -ios; a
 		net10.0 test host has no compatible framework to resolve against,
@@ -20,8 +20,8 @@
 		assemblies come from the MAUI workload and this project does not
 		have it.
 
-		That constraint is why the interesting parts came across. The cipher
-		takes a PEM string rather than reaching into SecureStorage; the
+		That constraint is why the interesting parts came across. Opening a
+		message takes its keys rather than reaching into SecureStorage; the
 		message store takes a directory path rather than FileSystem; the
 		client takes an HttpMessageHandler. Each of those seams exists so a
 		test can drive it, and each of them is the seam a platform detail
@@ -31,7 +31,6 @@
 
 		  * ConfigurationService  — Preferences and SecureStorage.
 		  * DeviceAuthService     — the platform's sign-in sheets and DeviceInfo.
-		  * DeviceKeyStore        — SecureStorage for the private key.
 		  * PushRegistrar         — partial, per-head Firebase.
 		  * Views, ViewModels, MauiProgram — MAUI by definition.
 	-->
@@ -63,7 +62,10 @@
 		<!-- Where the Better Stack settings come from: the site's Freedom
 		     plugin, signed in to with the handset's Fellowship session. The
 		     app references Freedom.Client.Maui at the same version. -->
-		<PackageReference Include="Freedom.Client" Version="0.2.1" />
+		<PackageReference Include="Freedom.Client" Version="0.3.0" />
+		<!-- Sealing and opening messages, and this phone's keys. The app
+		     references Principle.Maui at the same version. -->
+		<PackageReference Include="Principle" Version="1.0.0" />
 		<PackageReference Include="SonarAnalyzer.CSharp" Version="10.35.0.4138">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

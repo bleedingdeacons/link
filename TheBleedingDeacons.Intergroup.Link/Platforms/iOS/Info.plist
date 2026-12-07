@@ -64,7 +64,7 @@
 		97 on 2026-11-26 ("App Uses Non-Exempt Encryption: No"), and is the
 		answer for internal testing only. Revisit it before external
 		testing or the App Store. Link does its own message sealing,
-		RSA-OAEP and AES-256-GCM, beyond HTTPS, and that usually counts as
+		X-Wing and AES-256-GCM, beyond HTTPS, and that usually counts as
 		"standard encryption algorithms", which Apple records as Yes. The
 		source being public on GitHub may change that. It is a legal
 		declaration, so whoever submits decides, ideally with advice.

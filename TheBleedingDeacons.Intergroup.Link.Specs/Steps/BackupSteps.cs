@@ -92,14 +92,13 @@ public sealed class BackupSteps(World world)
 		await world.Sessions.SaveAsync(world.Sessions.Session.ShouldNotBeNull() with { FirebaseDeviceId = deviceId });
 
 	/// <summary>Only once the passphrase has opened it: the bytes are read by hand in Link.Tests.</summary>
-	[Then(@"^the backup holds device ""(.+)"" and this phone's key$")]
+	[Then(@"^the backup holds device ""(.+)"" and this phone's keys$")]
 	public async Task HoldsTheDevice(string deviceId)
 	{
 		var device = BackupFile.Open(Backup, Passphrase).ShouldNotBeNull().Device.ShouldNotBeNull();
 
 		device.Id.ShouldBe(deviceId);
-		device.PrivateKey.ShouldBe(await world.Keys.PrivateKeyAsync());
-		device.PublicKey().ShouldBe(await world.Keys.PublicKeyAsync());
+		device.Keys.ShouldBe((await world.Keys.LoadAsync()).ShouldNotBeNull().Export());
 	}
 
 	/// <summary>

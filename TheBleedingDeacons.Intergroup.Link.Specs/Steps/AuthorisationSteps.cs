@@ -60,7 +60,7 @@ public sealed class AuthorisationSteps(World world)
 	public void NoToken() => world.Sessions.Session.ShouldBeNull();
 
 	[Then(@"^it holds no keypair$")]
-	public async Task NoKeypair() => (await world.Keys.HasKeyAsync()).ShouldBeFalse();
+	public async Task NoKeypair() => (await world.Keys.LoadAsync()).ShouldBeNull();
 
 	[Then(@"^the member is told something that mentions ""(.+)""$")]
 	public void ToldWhy(string words) =>

@@ -1,6 +1,7 @@
 using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services;
 
@@ -16,8 +17,8 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// <see cref="OutsideLink"/> so it can only be said one way.</para>
 ///
 /// <para><b>Restoring always needs a sign-in.</b> A backup holds no credential,
-/// so it gets nobody in. It holds the phone's private key, which opens messages
-/// and proves nothing.</para>
+/// so it gets nobody in. It holds the phone's private keys, which open its messages
+/// and, with a sign-in, let another phone take its place.</para>
 ///
 /// <para><b>Two ways to restore.</b> From Settings, onto a phone already signed
 /// in, it adds the messages and nothing else. From the sign-in screen it is held
@@ -38,7 +39,7 @@ public sealed class MessageBackup
 
 	/// <summary>What else is in a backup, and what restoring it elsewhere does.</summary>
 	public const string HoldsTheKey =
-		"It also holds this phone's key, which opens your messages, so choose a passphrase nobody could guess. "
+		"It also holds this phone's keys, which open your messages, so choose a passphrase nobody could guess. "
 		+ "Restoring it from the sign-in screen of another phone signs this phone out.";
 
 	/// <summary>What a forgotten passphrase costs.</summary>
@@ -51,7 +52,7 @@ public sealed class MessageBackup
 	/// </summary>
 	public const string CouldNotOpen =
 		"This backup could not be opened. The passphrase may be wrong, the file may be damaged, or it may have "
-		+ "been made by a newer version of Link. Nothing on this phone has changed.";
+		+ "been made by a different version of Link. Nothing on this phone has changed.";
 
 	public const string OtherMember =
 		"This backup belongs to another member, so it has not been restored. Nothing on this phone has changed.";
@@ -98,7 +99,7 @@ public sealed class MessageBackup
 	private readonly IPullToRefresh _pull;
 	private readonly IDeviceKeyStore _keys;
 
-	/// <summary>A backup opened on the sign-in screen, holding a private key until the sign-in ends.</summary>
+	/// <summary>A backup opened on the sign-in screen, holding private keys until the sign-in ends.</summary>
 	private BackupContents? _held;
 
 	public MessageBackup(
@@ -138,12 +139,12 @@ public sealed class MessageBackup
 		}
 
 		var at = DateTimeOffset.UtcNow;
-		var privateKey = await _keys.PrivateKeyAsync().ConfigureAwait(false);
+		var keys = await _keys.LoadAsync(cancellationToken).ConfigureAwait(false);
 
 		var contents = new BackupContents
 		{
-			Device = session.FirebaseDeviceId.Length > 0 && privateKey.Length > 0
-				? new BackupDevice { Id = session.FirebaseDeviceId, PrivateKey = privateKey }
+			Device = session.FirebaseDeviceId.Length > 0 && keys is not null
+				? new BackupDevice { Id = session.FirebaseDeviceId, Keys = keys.Export() }
 				: null,
 			MemberId = session.MemberId,
 			CreatedAt = at.ToUnixTimeSeconds(),
@@ -228,41 +229,32 @@ public sealed class MessageBackup
 	/// <summary>Whether a backup is waiting for a sign-in.</summary>
 	public bool IsHolding => _held is not null;
 
-	/// <summary>Let go of a held backup, and the private key in it.</summary>
+	/// <summary>Let go of a held backup, and the private keys in it.</summary>
 	public void ForgetHeld() => _held = null;
 
 	/// <summary>
 	/// Point an enrolment at the held backup's device, if there is one to take over
-	/// and its key can be read.
+	/// and its keys can be read.
 	/// </summary>
 	public EnrolmentRequest AimedAtHeldDevice(EnrolmentRequest request)
 	{
 		ArgumentNullException.ThrowIfNull(request);
 
-		if (_held?.Device is not { } device)
-		{
-			return request;
-		}
-
-		var publicKey = device.PublicKey();
-
-		return publicKey.Length == 0
-			? request
-			: request with { TakeOverDeviceId = device.Id, TakeOverPublicKey = publicKey, TakeOverPrivateKey = device.PrivateKey };
+		return _held?.Device is { } device && device.ReadKeys() is { } keys
+			? request with { TakeOverDeviceId = device.Id, TakeOverKeys = keys }
+			: request;
 	}
 
 	/// <summary>
-	/// A takeover has worked, so keep the backup's key before the session is saved.
-	/// If this phone can't keep it, the sign-in stops here and can be tried again: the
+	/// A takeover has worked, so keep the backup's keys before the session is saved.
+	/// If this phone can't keep them, the sign-in stops here and can be tried again: the
 	/// device is already this phone's, and taking it over a second time does no harm.
 	/// </summary>
-	public async Task KeepHeldKeyAsync(CancellationToken cancellationToken = default)
+	public async Task KeepHeldKeysAsync(CancellationToken cancellationToken = default)
 	{
-		cancellationToken.ThrowIfCancellationRequested();
-
-		if (_held?.Device is { } device)
+		if (_held?.Device?.ReadKeys() is { } keys)
 		{
-			await _keys.ImportAsync(device.PrivateKey).ConfigureAwait(false);
+			await _keys.ReplaceAsync(keys, cancellationToken).ConfigureAwait(false);
 		}
 	}
 

@@ -7,7 +7,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 /// One message, as this handset holds it.
 ///
 /// <para>Built from an opened envelope, never from anything readable on
-/// the wire — see <see cref="MessagePayloadCipher"/>. A push carries the
+/// the wire — see <see cref="MessageEnvelope"/>. A push carries the
 /// same fields as a poll, so <see cref="FromPayload"/> is the only place
 /// that knows the shape and both routes go through it.</para>
 /// </summary>
@@ -117,6 +117,24 @@ public sealed record LinkMessage
 			ReadAt = readAt > 0 ? readAt : null,
 		};
 	}
+
+	/// <summary>
+	/// What stands in for a message that was pushed, was too big for the push, and had
+	/// gone from the server by the time this phone asked for it.
+	///
+	/// <para>Already acknowledged, so its sender isn't told it arrived.</para>
+	/// </summary>
+	/// <param name="id">The message's id, which also says when it was sent.</param>
+	/// <param name="senderId">Who the push said sent it.</param>
+	public static LinkMessage Unavailable(long id, long senderId) => new()
+	{
+		Id = id,
+		Subject = "Message unavailable",
+		Body = "This message is no longer available.",
+		SenderId = senderId,
+		CreatedAt = id / 1024 / 1000,
+		Acknowledged = true,
+	};
 
 	private static string Text(IReadOnlyDictionary<string, JsonElement> payload, string key)
 	{

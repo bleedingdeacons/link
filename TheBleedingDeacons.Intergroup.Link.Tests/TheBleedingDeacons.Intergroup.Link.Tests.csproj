@@ -35,15 +35,7 @@
 		<ProjectReference Include="..\TheBleedingDeacons.Intergroup.Link.Core\TheBleedingDeacons.Intergroup.Link.Core.csproj" />
 	</ItemGroup>
 
-	<!--
-		The cross-language fixture, copied beside the test binary so
-		MessagePayloadCipherTests can read it at AppContext.BaseDirectory.
-
-		It is real output from Fellowship's PHP sealer rather than
-		something this project built, which is the entire reason it is a
-		file on disk instead of a const in a test. make-fixture.php sits
-		beside it and regenerates it.
-	-->
+	<!-- A backup kept from format version 3, which every later build has to go on reading. -->
 	<ItemGroup>
 		<None Include="Fixtures\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

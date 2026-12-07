@@ -8,6 +8,8 @@ using System.Text.Json;
 using Serilog;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Services;
 
@@ -49,8 +51,10 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 	/// </summary>
 	public const long LateArrivalOverlap = 15 * 60 * 1000 * 1024L;
 
-	/// <summary>The most a send may take: FCM's 4KB less the rest of the push.</summary>
-	internal const int MaxEnvelopeLength = 3900;
+	/// <summary>The most the server takes for one device: <c>c</c> and <c>p</c> together.</summary>
+	internal const int MaxEnvelopeLength = 64 * 1024;
+
+	private const string TooLong = "That message is too long to send. Please shorten it.";
 
 	/// <summary>A send tries twice, because a phone enrolling in between makes the first one stale.</summary>
 	private const int SendAttempts = 2;
@@ -76,7 +80,6 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		"fellowship_key_mismatch",
 		"fellowship_no_such_device",
 		"fellowship_device_revoked",
-		"fellowship_bad_public_key",
 	};
 
 	private readonly FirebaseIdentity _identity;
@@ -152,7 +155,6 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 		var data = new Dictionary<string, object>(StringComparer.Ordinal)
 		{
-			["publicKey"] = request.PublicKey,
 			["platform"] = request.Platform,
 			["attestation"] = attestation.Token,
 		};
@@ -160,15 +162,13 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		AddIfPresent(data, "label", request.Label);
 		AddIfPresent(data, "pushToken", request.PushToken);
 
-		if (request.TakeOverDeviceId.Length > 0 && request.TakeOverPublicKey.Length > 0)
+		if (TakeoverSignature(request, identity) is { } signature)
 		{
 			var taking = new Dictionary<string, object>(data, StringComparer.Ordinal)
 			{
 				["deviceId"] = request.TakeOverDeviceId,
-				["publicKey"] = request.TakeOverPublicKey,
+				["keySignature"] = signature,
 			};
-
-			AddIfPresent(taking, "keySignature", TakeoverSignature(request.TakeOverDeviceId, identity, request.TakeOverPrivateKey));
 
 			var taken = await CallAsync("takeOverDevice", identity, taking, cancellationToken).ConfigureAwait(false);
 			if (taken.Succeeded)
@@ -185,6 +185,8 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 			Log.Information("The backup's device can't be taken over ({Reason}), so this phone is enrolling as new", taken.Reason);
 		}
+
+		AddPublicKeys(data, request.Keys);
 
 		var enrolled = await CallAsync("enrol", identity, data, cancellationToken).ConfigureAwait(false);
 		if (!enrolled.Succeeded)
@@ -261,21 +263,11 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 			foreach (var fields in rows)
 			{
-				var seq = FirestoreValue.Integer(fields, "seq");
-				var wrappedKey = FirestoreValue.Text(fields, "k");
-				var payload = FirestoreValue.Text(fields, "p");
+				last = Math.Max(last, FirestoreValue.Integer(fields, "seq"));
 
-				last = Math.Max(last, seq);
-
-				if (seq > 0 && wrappedKey.Length > 0 && payload.Length > 0)
+				if (InboxEntry(fields) is { } message)
 				{
-					messages.Add(new SealedMessage
-					{
-						Id = seq,
-						WrappedKey = wrappedKey,
-						Payload = payload,
-						SenderMemberId = FirestoreValue.Integer(fields, "senderMemberId"),
-					});
+					messages.Add(message);
 				}
 			}
 
@@ -286,6 +278,46 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 			from = last;
 		}
+	}
+
+	public async Task<InboxMessage> FetchMessageAsync(string token, long messageId, CancellationToken cancellationToken = default)
+	{
+		var (user, _) = await _identity.CurrentAsync(token, cancellationToken).ConfigureAwait(false);
+		if (user is null)
+		{
+			return new InboxMessage();
+		}
+
+		var id = messageId.ToString(CultureInfo.InvariantCulture);
+		var (json, status) = await SendAsync(
+			HttpMethod.Get,
+			new Uri($"{_firebase.Documents}/devices/{Uri.EscapeDataString(user.DeviceId)}/inbox/{id}"),
+			user.IdToken,
+			body: null,
+			cancellationToken).ConfigureAwait(false);
+
+		return new InboxMessage
+		{
+			Message = status is { } arrived && IsSuccess(arrived) && json is { } document ? InboxEntry(document) : null,
+			Gone = status == HttpStatusCode.NotFound,
+		};
+	}
+
+	/// <summary>A message out of an inbox document, or null when it doesn't hold one.</summary>
+	private static SealedMessage? InboxEntry(JsonElement document)
+	{
+		var seq = FirestoreValue.Integer(document, "seq");
+		var ciphertext = FirestoreValue.Text(document, "c");
+		var payload = FirestoreValue.Text(document, "p");
+
+		return seq <= 0 || ciphertext.Length == 0 || payload.Length == 0
+			? null
+			: new SealedMessage
+			{
+				Id = seq,
+				Envelope = new Envelope((int)FirestoreValue.Integer(document, "v"), ciphertext, payload),
+				SenderMemberId = FirestoreValue.Integer(document, "senderMemberId"),
+			};
 	}
 
 	public async Task<bool> MarkReadAsync(string token, long messageId, CancellationToken cancellationToken = default)
@@ -595,9 +627,14 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		return await UpdateDeviceAsync(token, "pushToken", fields, cancellationToken).ConfigureAwait(false);
 	}
 
-	public async Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, CancellationToken cancellationToken = default)
+	public async Task<RotateKeyResult> RotateKeyAsync(
+		string token,
+		RotateKeyRequest request,
+		DeviceKeys keys,
+		CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(request);
+		ArgumentNullException.ThrowIfNull(keys);
 
 		var (user, _) = await _identity.CurrentAsync(token, cancellationToken).ConfigureAwait(false);
 		if (user is null)
@@ -621,9 +658,10 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		var data = new Dictionary<string, object>(StringComparer.Ordinal)
 		{
 			["deviceId"] = user.DeviceId,
-			["publicKey"] = request.PublicKey,
 			["attestation"] = attestation.Token,
 		};
+
+		AddPublicKeys(data, keys);
 
 		var replaced = await CallAsync("replaceKey", identity, data, cancellationToken).ConfigureAwait(false);
 
@@ -715,55 +753,30 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 	private const string CouldNotSignIn = "The sign-in did not complete. Please try again.";
 
 	/// <summary>
-	/// The backup's key signing <c>takeoverStatement()</c> from Fellowship's Functions, as
-	/// base64, or empty when it can't be made.
+	/// The backup's key signing <c>takeoverStatement()</c> from Fellowship's Functions, or
+	/// null when there is no device to take over or no signature to be had, and the phone
+	/// enrols as new.
 	///
-	/// <para>The public key alone proves nothing, because every sender is handed it. The
-	/// statement names this sign-in, by the uid and <c>auth_time</c> of the identity token
-	/// the call carries, so a signature can't be kept and used for another one. RSA-PSS
-	/// with SHA-256 and a salt as long as the hash, which is what .NET's
-	/// <see cref="RSASignaturePadding.Pss"/> means and what the Function checks.</para>
-	///
-	/// <para>Going without is still accepted, and recorded as unproven, until every Link
-	/// sends one. So a key or token that can't be read sends nothing rather than stopping
-	/// the sign-in. Neither the key nor the token is logged.</para>
+	/// <para>The statement names this sign-in, by the uid and <c>auth_time</c> of the
+	/// identity token the call carries, so a signature can't be kept and used for another
+	/// one. Neither the keys nor the token is logged.</para>
 	/// </summary>
-	private static string TakeoverSignature(string deviceId, string identityToken, string privateKeyPem)
+	private static string? TakeoverSignature(EnrolmentRequest request, string identityToken)
 	{
-		if (privateKeyPem.Length == 0)
+		if (request.TakeOverDeviceId.Length == 0 || request.TakeOverKeys is not { CanSign: true } keys)
 		{
-			Log.Warning("The backup's private key wasn't given, so the takeover goes without a signature");
-
-			return string.Empty;
+			return null;
 		}
 
-		var statement = TakeoverStatement(deviceId, identityToken);
+		var statement = TakeoverStatement(request.TakeOverDeviceId, identityToken);
 		if (statement.Length == 0)
 		{
-			Log.Warning("The sign-in's token could not be read, so the takeover goes without a signature");
+			Log.Warning("The sign-in's token could not be read, so the backup's device can't be taken over and this phone is enrolling as new");
 
-			return string.Empty;
+			return null;
 		}
 
-		string failure;
-
-		try
-		{
-			using var rsa = RSA.Create();
-			rsa.ImportFromPem(privateKeyPem);
-
-			return Convert.ToBase64String(rsa.SignData(FirebaseHttp.Utf8(statement), HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
-		}
-		catch (Exception e) when (e is CryptographicException or ArgumentException)
-		{
-			// The exception's type only, not the exception: its message could quote
-			// what it failed to read.
-			failure = e.GetType().Name;
-		}
-
-		Log.Warning("The backup's key could not sign the takeover ({Failure}), so it goes without a signature", failure);
-
-		return string.Empty;
+		return keys.Sign(statement);
 	}
 
 	/// <summary>
@@ -898,28 +911,33 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		{
 			foreach (var device in array.EnumerateArray())
 			{
-				devices.Add((FirebaseHttp.Text(device, "deviceId"), FirebaseHttp.Text(device, "publicKey")));
+				devices.Add((FirebaseHttp.Text(device, "deviceId"), FirebaseHttp.Text(device, "kemPublicKey")));
 			}
 		}
 
 		return devices;
 	}
 
-	private static (List<Dictionary<string, string>> Sealed, string Refusal) SealAll(
+	private static (List<Dictionary<string, object>> Sealed, string Refusal) SealAll(
 		Dictionary<string, object> payload,
 		List<(string DeviceId, string PublicKey)> devices)
 	{
-		var envelopes = new List<Dictionary<string, string>>(devices.Count);
+		var envelopes = new List<Dictionary<string, object>>(devices.Count);
 
 		foreach (var (deviceId, publicKey) in devices)
 		{
-			SealedEnvelope envelope;
+			Envelope envelope;
 
 			try
 			{
-				envelope = MessageSealer.Seal(payload, publicKey);
+				if (!XWingPublicKey.TryParse(publicKey, out var key))
+				{
+					throw new CryptographicException("That isn't an X-Wing public key.");
+				}
+
+				envelope = MessageEnvelope.Seal(payload, key);
 			}
-			catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
+			catch (CryptographicException e)
 			{
 				// The server requires an envelope for every device, so one it holds
 				// a bad key for stops the send. It checks keys at enrolment, so
@@ -928,17 +946,22 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 				return (envelopes, "The message could not be sent.");
 			}
-
-			if (envelope.WrappedKey.Length + envelope.Payload.Length > MaxEnvelopeLength)
+			catch (ArgumentException)
 			{
-				return (envelopes, "That message is too long to send. Please shorten it.");
+				return (envelopes, TooLong);
 			}
 
-			envelopes.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+			if (envelope.C.Length + envelope.P.Length > MaxEnvelopeLength)
+			{
+				return (envelopes, TooLong);
+			}
+
+			envelopes.Add(new Dictionary<string, object>(StringComparer.Ordinal)
 			{
 				["deviceId"] = deviceId,
-				["k"] = envelope.WrappedKey,
-				["p"] = envelope.Payload,
+				["v"] = envelope.V,
+				["c"] = envelope.C,
+				["p"] = envelope.P,
 			});
 		}
 
@@ -1154,14 +1177,14 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 		HttpMethod method,
 		Uri uri,
 		string? bearer,
-		object body,
+		object? body,
 		CancellationToken cancellationToken)
 	{
 		try
 		{
 			using var request = new HttpRequestMessage(method, uri)
 			{
-				Content = JsonContent.Create(body, options: JsonOptions),
+				Content = body is null ? null : JsonContent.Create(body, options: JsonOptions),
 			};
 
 			if (!string.IsNullOrEmpty(bearer))
@@ -1190,6 +1213,12 @@ public sealed class FirebaseFellowshipClient : IFellowshipClient
 
 			return (null, null);
 		}
+	}
+
+	private static void AddPublicKeys(Dictionary<string, object> into, DeviceKeys keys)
+	{
+		into["kemPublicKey"] = keys.KemPublicKey;
+		into["signingPublicKey"] = keys.SigningPublicKey ?? throw new ArgumentException("This phone's keys can't sign.", nameof(keys));
 	}
 
 	private static void AddIfPresent(Dictionary<string, object> into, string key, string value)

@@ -21,9 +21,8 @@ public sealed record DeviceSession
 	public long DeviceId { get; init; }
 
 	/// <summary>
-	/// This device on Firebase, where ids are strings. Empty only on a session from
-	/// before the move, which <c>FirebaseSessionsOnly</c> retires. <see cref="Token"/>
-	/// is a Firebase refresh token.
+	/// This device on Firebase, where ids are strings. <see cref="Token"/> is a
+	/// Firebase refresh token.
 	/// </summary>
 	public string FirebaseDeviceId { get; init; } = string.Empty;
 

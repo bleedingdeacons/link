@@ -146,11 +146,31 @@ Feature: A message arrives, however it travelled
       When the handset syncs
       Then the list was told about nothing
 
-  Scenario: The id beside a push is not the id of the message
-    The id in the clear is what lets a poll page without opening
-    anything. A push carries its own id inside the seal, and that is the
-    one the message is filed under.
+  Scenario: A push whose label and message disagree is refused
+    The server sets the label, and the sender's phone seals the message. A
+    sender who could make them differ could pass a message off as another.
 
     When an envelope labelled 99 carrying message 12 arrives by push
-    Then message 12 is held
-    And 1 message is held
+    Then nothing was opened
+    And nothing is held
+
+  Rule: A message too big for its push is fetched
+
+    Google carries 4 KB. Anything longer sends a push that only says which message
+    it is, and the phone collects it from Firebase.
+
+    Scenario: The message arrives as any other does
+      Given message 12 is waiting on the server
+      When a push too small to hold message 12 arrives
+      Then message 12 is held
+
+    Scenario: A message swept before the phone could collect it
+      When a push too small to hold message 12 arrives
+      Then message 12 is held
+      And its subject reads "Message unavailable"
+
+    Scenario: No connection leaves it for the next sync
+      Given message 12 is waiting on the server
+      And Fellowship cannot be reached
+      When a push too small to hold message 12 arrives
+      Then nothing is held

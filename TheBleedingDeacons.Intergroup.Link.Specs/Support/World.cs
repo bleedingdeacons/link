@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Specs.Support;
 
@@ -56,12 +57,12 @@ public sealed class World : IDisposable
 		// Enrolled: Fellowship holds the public half this handset just
 		// generated. Every way a key goes wrong is these two coming apart
 		// again, and rotation is how they are put back.
-		Fellowship.DevicePublicKey = Keys.PublicKeyAsync().GetAwaiter().GetResult();
+		Fellowship.DevicePublicKey = Keys.LoadOrCreateAsync().GetAwaiter().GetResult().KemPublicKey;
 	}
 
 	public FakeFellowshipClient Fellowship { get; } = new();
 
-	public FakeDeviceKeyStore Keys { get; } = new();
+	public DeviceKeyStore Keys { get; } = new(new MemoryVault(), "link_device_keys", signing: true);
 
 	public FakeSessionStore Sessions { get; } = new();
 
@@ -211,7 +212,7 @@ public sealed class World : IDisposable
 	/// <c>POST /auth/device/key</c> does.
 	/// </summary>
 	public async Task PresentKeyAsync() =>
-		Fellowship.DevicePublicKey = await Keys.PublicKeyAsync();
+		Fellowship.DevicePublicKey = (await Keys.LoadOrCreateAsync()).KemPublicKey;
 
 	/// <summary>What the handset holds, newest first.</summary>
 	public async Task<IReadOnlyList<LinkMessage>> HeldAsync() => await History.AllAsync();

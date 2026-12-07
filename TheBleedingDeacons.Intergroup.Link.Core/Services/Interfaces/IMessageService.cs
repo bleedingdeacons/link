@@ -19,20 +19,14 @@ public interface IMessageService
 	Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default);
 
 	/// <summary>
-	/// Open one pushed envelope and store it.
+	/// Open one pushed message and store it, fetching it first if the push was too
+	/// small to hold it. See <see cref="SealedMessage.FromPush"/>.
 	///
-	/// <para>Answers the message so a push handler can raise a
-	/// notification naming it, or null when the envelope could not be
-	/// opened — in which case the handler should raise nothing and let
-	/// the next sync try again.</para>
+	/// <para>Answers the message so a push handler can raise a notification naming it,
+	/// or null when it could not be opened — in which case the handler should raise
+	/// nothing and let the next sync try again.</para>
 	/// </summary>
-	Task<LinkMessage?> ReceivePushAsync(string wrappedKey, string sealedPayload, CancellationToken cancellationToken = default);
-
-	/// <summary>
-	/// The same, for an envelope that says who sent it. See
-	/// <see cref="SealedMessage.FromPush"/>.
-	/// </summary>
-	Task<LinkMessage?> ReceivePushAsync(SealedMessage envelope, CancellationToken cancellationToken = default);
+	Task<LinkMessage?> ReceivePushAsync(SealedMessage pushed, CancellationToken cancellationToken = default);
 
 	/// <summary>Mark read here and, if it can be reached, on the server.</summary>
 	Task MarkReadAsync(long messageId, CancellationToken cancellationToken = default);

@@ -27,8 +27,8 @@ public class AppDelegate : MauiUIApplicationDelegate
 	///
 	/// <para>iOS allows roughly thirty seconds for a background push before
 	/// it stops listening; well inside that, because the work is a keychain
-	/// read, an RSA unwrap and an AES open, and anything slower than this
-	/// is not slow but stuck. The message is already on the server either
+	/// read and an open, or for a long message one read from Firebase, and
+	/// anything slower than this is not slow but stuck. The message is already on the server either
 	/// way, so the cost of giving up is that it arrives on the next poll.
 	/// The Android half budgets the same.</para>
 	/// </summary>
@@ -89,7 +89,7 @@ public class AppDelegate : MauiUIApplicationDelegate
 	/// </summary>
 	/// <remarks>
 	/// <para>Fellowship sends a <b>silent</b> push: <c>content-available</c>
-	/// and the two envelope fields, with no <c>alert</c> at all. So nothing
+	/// and the envelope, with no <c>alert</c> at all. So nothing
 	/// is displayed unless this runs — the app opens the envelope with the
 	/// private key that never leaves the handset, stores the message, and
 	/// raises the notification itself.</para>
@@ -199,16 +199,19 @@ public class AppDelegate : MauiUIApplicationDelegate
 			return;
 		}
 
-		var wrappedKey = StringFrom(userInfo, "k");
-		var payload = StringFrom(userInfo, "p");
-		var id = StringFrom(userInfo, "id");
-		var sender = StringFrom(userInfo, "s");
-
-		if (wrappedKey.Length == 0 || payload.Length == 0)
+		var pushed = SealedMessage.FromPush(new Dictionary<string, string>(StringComparer.Ordinal)
 		{
-			// Not one of ours, or a Fellowship older than this build.
-			// Ignored rather than reported: the poll will collect whatever
-			// it was.
+			["v"] = StringFrom(userInfo, "v"),
+			["id"] = StringFrom(userInfo, "id"),
+			["s"] = StringFrom(userInfo, "s"),
+			["c"] = StringFrom(userInfo, "c"),
+			["p"] = StringFrom(userInfo, "p"),
+		});
+
+		if (pushed is null)
+		{
+			// Not one of ours. Ignored rather than reported: the poll will
+			// collect whatever it was.
 			completionHandler(UIBackgroundFetchResult.NoData);
 			return;
 		}
@@ -231,14 +234,14 @@ public class AppDelegate : MauiUIApplicationDelegate
 				}
 
 				var stored = await LinkServices.Messages
-					.ReceivePushAsync(SealedMessage.FromPush(wrappedKey, payload, id, sender))
+					.ReceivePushAsync(pushed)
 					.WaitAsync(DeliveryBudget)
 					.ConfigureAwait(false);
 
 				if (stored is null)
 				{
-					// The envelope would not open — almost always a keypair
-					// this handset has lost. Nothing is shown, because "New
+					// The message would not open — almost always keys this
+					// handset has lost — or could not be fetched. Nothing is shown, because "New
 					// message" for something the app cannot display is worse
 					// than silence. The next sync reports the key fault.
 					return;

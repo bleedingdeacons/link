@@ -30,22 +30,25 @@ public sealed class MessageSteps(World world)
 	{
 		var envelope = world.Envelope(id);
 
-		world.Opened = await world.Handset.ReceivePushAsync(envelope.WrappedKey, envelope.Payload);
+		world.Opened = await world.Handset.ReceivePushAsync(envelope);
 	}
 
 	/// <summary>
-	/// The id beside an envelope is what lets a poll page without opening
-	/// anything; the id the message is filed under is inside the seal.
-	/// A push therefore ignores the outer one entirely, and this is the
-	/// step that proves the two can disagree.
+	/// The server sets the id beside an envelope, and the sender's phone seals the one
+	/// inside it. They have to agree.
 	/// </summary>
 	[When(@"^an envelope labelled (\d+) carrying message (\d+) arrives by push$")]
 	public async Task MislabelledPush(long label, long id)
 	{
 		var envelope = world.Envelope(id) with { Id = label };
 
-		world.Opened = await world.Handset.ReceivePushAsync(envelope.WrappedKey, envelope.Payload);
+		world.Opened = await world.Handset.ReceivePushAsync(envelope);
 	}
+
+	[When(@"^a push too small to hold message (\d+) arrives$")]
+	public async Task PointerArrives(long id) =>
+		world.Opened = await world.Handset.ReceivePushAsync(
+			new SealedMessage { Id = id, Envelope = null, SenderMemberId = Sealing.SenderId });
 
 	[Given(@"^message (\d+) is waiting on the server$")]
 	[When(@"^message (\d+) is waiting on the server$")]

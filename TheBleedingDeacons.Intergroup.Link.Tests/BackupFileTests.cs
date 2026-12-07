@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using TheBleedingDeacons.Intergroup.Link.Models;
+using TheBleedingDeacons.Principle.Keys;
 using Xunit;
 
 namespace TheBleedingDeacons.Intergroup.Link.Tests;
@@ -62,12 +63,12 @@ public class BackupFileTests
 		var bytes = BackupBytes.Read(file);
 
 		Assert.Equal("LKBK", Encoding.ASCII.GetString(file, 0, 4));
-		Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(4)));
+		Assert.Equal(3, BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(4)));
 		Assert.Equal(600_000, bytes.Iterations);
 
 		using var document = JsonDocument.Parse(bytes.Plaintext(Passphrase));
 
-		Assert.Equal(2, document.RootElement.GetProperty("formatVersion").GetInt32());
+		Assert.Equal(3, document.RootElement.GetProperty("formatVersion").GetInt32());
 		Assert.Equal(7, document.RootElement.GetProperty("memberId").GetInt64());
 	}
 
@@ -158,14 +159,24 @@ public class BackupFileTests
 		Assert.Null(BackupFile.Open(new byte[BackupFile.MaximumFileBytes + 1], Passphrase));
 	}
 
-	[Fact]
-	public void A_version_this_build_does_not_read_does_not_open()
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	[InlineData(4)]
+	public void A_version_this_build_does_not_read_does_not_open(ushort version)
 	{
-		var file = BackupFile.Seal(Contents(), Passphrase);
+		// Sealed as that version, so it is refused for that and not for its tag.
+		Assert.Null(BackupFile.Open(Sealed(version, version), Passphrase));
+		Assert.NotNull(BackupFile.Open(Sealed(BackupFile.FormatVersion, BackupFile.FormatVersion), Passphrase));
+	}
 
-		BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(4), 3);
-
-		Assert.Null(BackupFile.Open(file, Passphrase));
+	[Theory]
+	[InlineData(1, 3)]
+	[InlineData(2, 3)]
+	[InlineData(3, 2)]
+	public void A_file_whose_versions_disagree_does_not_open(int inside, ushort outside)
+	{
+		Assert.Null(BackupFile.Open(Sealed(inside, outside), Passphrase));
 	}
 
 	[Theory]
@@ -191,10 +202,9 @@ public class BackupFileTests
 	}
 
 	[Theory]
-	[InlineData("""{"formatVersion":2,"memberId":7,"history":{}}""")] // Disagrees with the header
-	[InlineData("""{"formatVersion":1,"memberId":0,"history":{}}""")] // Nobody's
-	[InlineData("""{"formatVersion":1,"memberId":7}""")] // No history
-	[InlineData("""{"formatVersion":1,"memberId":7,"history":{"messages":null}}""")]
+	[InlineData("""{"formatVersion":3,"memberId":0,"history":{}}""")] // Nobody's
+	[InlineData("""{"formatVersion":3,"memberId":7}""")] // No history
+	[InlineData("""{"formatVersion":3,"memberId":7,"history":{"messages":null}}""")]
 	public void Sealed_contents_that_seal_could_not_have_written_do_not_open(string json)
 	{
 		var file = BackupBytes.Seal(BackupBytes.Gzip(Encoding.UTF8.GetBytes(json)), Passphrase);
@@ -205,74 +215,62 @@ public class BackupFileTests
 	[Fact]
 	public void The_device_comes_back_when_the_passphrase_opens_it()
 	{
-		var key = Sealing.NewKeypair();
-		var file = BackupFile.Seal(Contents() with { Device = new BackupDevice { Id = "d_abc", PrivateKey = key.PrivateKeyPem } }, Passphrase);
+		var keys = Sealing.NewKeys();
+		var file = BackupFile.Seal(Contents() with { Device = new BackupDevice { Id = "d_abc", Keys = keys.Export() } }, Passphrase);
 
 		var device = BackupFile.Open(file, Passphrase)!.Device!;
 
 		Assert.Equal("d_abc", device.Id);
-		Assert.Equal(key.PrivateKeyPem, device.PrivateKey);
-		Assert.Equal(key.PublicKey, device.PublicKey());
+
+		var read = device.ReadKeys()!;
+		Assert.Equal(keys.KemPublicKey, read.KemPublicKey);
+		Assert.Equal(keys.SigningPublicKey, read.SigningPublicKey);
 	}
 
 	[Fact]
-	public void The_key_is_not_readable_in_the_file()
+	public void The_keys_are_not_readable_in_the_file()
 	{
-		var key = Sealing.NewKeypair();
-		var file = BackupFile.Seal(Contents() with { Device = new BackupDevice { Id = "d_abc", PrivateKey = key.PrivateKeyPem } }, Passphrase);
+		var keys = Sealing.NewKeys();
+		var file = BackupFile.Seal(Contents() with { Device = new BackupDevice { Id = "d_abc", Keys = keys.Export() } }, Passphrase);
 
 		var everything = Encoding.Latin1.GetString(file);
 
-		Assert.DoesNotContain("PRIVATE KEY", everything, StringComparison.Ordinal);
+		Assert.DoesNotContain(keys.Export(), everything, StringComparison.Ordinal);
+		Assert.DoesNotContain("principle-keys", everything, StringComparison.Ordinal);
 		Assert.DoesNotContain("d_abc", everything, StringComparison.Ordinal);
+		Assert.Equal(-1, file.AsSpan().IndexOf(keys.KemSeed));
 	}
 
 	[Fact]
-	public void Printing_a_backup_does_not_print_the_key()
+	public void Printing_a_backup_does_not_print_the_keys()
 	{
-		var contents = Contents() with { Device = new BackupDevice { Id = "d_abc", PrivateKey = "-----BEGIN PRIVATE KEY-----" } };
+		var keys = Sealing.NewKeys().Export();
+		var contents = Contents() with { Device = new BackupDevice { Id = "d_abc", Keys = keys } };
 
-		Assert.DoesNotContain("PRIVATE KEY", contents.ToString(), StringComparison.Ordinal);
-		Assert.DoesNotContain("PRIVATE KEY", contents.Device.ToString(), StringComparison.Ordinal);
+		Assert.DoesNotContain(keys, contents.ToString(), StringComparison.Ordinal);
+		Assert.DoesNotContain(keys, contents.Device.ToString(), StringComparison.Ordinal);
 	}
 
 	[Theory]
-	[InlineData("""{"id":"d_abc"}""")]
-	[InlineData("""{"privateKey":"key"}""")]
-	[InlineData("""{"id":"","privateKey":""}""")]
-	public void A_device_that_is_not_whole_is_no_device(string device)
+	[InlineData("d_abc", null)]
+	[InlineData("d_abc", "")]
+	[InlineData("d_abc", "not keys")]
+	[InlineData("", "keys")]
+	[InlineData("d_abc", "keys that can't sign")]
+	public void A_device_that_is_not_whole_is_no_device(string id, string? keys)
 	{
-		var json = $$"""{"formatVersion":2,"memberId":7,"history":{"messages":[],"sent":[],"deleted":[]},"device":{{device}}}""";
-		var file = BackupBytes.Seal(BackupBytes.Gzip(Encoding.UTF8.GetBytes(json)), Passphrase, version: 2);
+		var exported = keys switch
+		{
+			"keys" => Sealing.NewKeys().Export(),
+			"keys that can't sign" => DeviceKeys.Generate(signing: false).Export(),
+			_ => keys,
+		};
+		var device = JsonSerializer.Serialize(new { id, keys = exported });
 
-		var opened = BackupFile.Open(file, Passphrase);
+		var opened = BackupFile.Open(Sealed(3, 3, $$""","device":{{device}}"""), Passphrase);
 
 		Assert.NotNull(opened);
 		Assert.Null(opened.Device);
-	}
-
-	[Fact]
-	public void A_version_1_file_never_has_a_device_whatever_it_says()
-	{
-		const string json = """{"formatVersion":1,"memberId":7,"history":{"messages":[],"sent":[],"deleted":[]},"device":{"id":"d_abc","privateKey":"key"}}""";
-		var file = BackupBytes.Seal(BackupBytes.Gzip(Encoding.UTF8.GetBytes(json)), Passphrase);
-
-		Assert.Null(BackupFile.Open(file, Passphrase)!.Device);
-	}
-
-	[Fact]
-	public void A_version_1_file_saying_it_is_version_2_does_not_open()
-	{
-		const string json = """{"formatVersion":1,"memberId":7,"history":{"messages":[],"sent":[],"deleted":[]}}""";
-		var file = BackupBytes.Seal(BackupBytes.Gzip(Encoding.UTF8.GetBytes(json)), Passphrase, version: 2);
-
-		Assert.Null(BackupFile.Open(file, Passphrase));
-	}
-
-	[Fact]
-	public void A_key_that_cannot_be_read_has_no_public_half()
-	{
-		Assert.Empty(new BackupDevice { Id = "d_abc", PrivateKey = "not a key" }.PublicKey());
 	}
 
 	[Fact]
@@ -339,6 +337,14 @@ public class BackupFileTests
 		var at = new DateTimeOffset(2026, 11, 5, 23, 30, 0, TimeSpan.Zero);
 
 		Assert.Equal("link-backup-2026-11-05.linkbackup", BackupFile.FileNameFor(at));
+	}
+
+	/// <summary>A file with no messages, sealed by hand with these versions inside it and on it.</summary>
+	private static byte[] Sealed(int inside, int outside, string more = "")
+	{
+		var json = $$"""{"formatVersion":{{inside}},"memberId":7,"history":{"messages":[],"sent":[],"deleted":[]}{{more}}}""";
+
+		return BackupBytes.Seal(BackupBytes.Gzip(Encoding.UTF8.GetBytes(json)), Passphrase, (ushort)outside);
 	}
 
 	private static BackupContents Contents() => new()
@@ -408,7 +414,7 @@ internal sealed record BackupBytes(byte[] File, int Iterations, byte[] Salt, byt
 	}
 
 	/// <summary>Seal anything at all, correctly, as somebody holding the passphrase could.</summary>
-	public static byte[] Seal(byte[] plaintext, string passphrase, ushort version = 1)
+	public static byte[] Seal(byte[] plaintext, string passphrase, ushort version = BackupFile.FormatVersion)
 	{
 		const int iterations = 600_000;
 

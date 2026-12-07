@@ -1,9 +1,9 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
+using TheBleedingDeacons.Principle;
+using TheBleedingDeacons.Principle.Keys;
 
 using Xunit;
 
@@ -27,7 +27,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient { Inbox = Page(sealed_, unread: 1) };
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		var result = await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.True(result.Succeeded);
 		Assert.Equal(1, result.Received);
@@ -48,7 +48,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var history = new FakeHistory { PollFrom = 900 };
 
-		await Service(client, history, "irrelevant").SyncAsync();
+		await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.Equal(900, client.AskedSince);
 	}
@@ -56,13 +56,13 @@ public sealed class MessageServiceTests
 	[Fact]
 	public async Task ItWalksThroughEveryPageInOneSync()
 	{
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient();
 		client.Pages.Enqueue(new InboxPage { Messages = [mailbox.Envelope(1), mailbox.Envelope(2)], More = true });
 		client.Pages.Enqueue(new InboxPage { Messages = [mailbox.Envelope(3)], Unread = 3 });
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		var result = await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.Equal([0, 2], client.AskedSinceEach);
 		Assert.Equal(3, result.Received);
@@ -78,12 +78,12 @@ public sealed class MessageServiceTests
 		// open would lose those messages for good; staying put means a
 		// replaced key brings every one of them back. And there is no
 		// second page, because asking again would fetch this one again.
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient();
 		client.Pages.Enqueue(new InboxPage { Messages = [mailbox.Envelope(1), mailbox.Envelope(2)], More = true });
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, Sealing.StrangersPrivateKey()).SyncAsync();
+		var result = await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.True(result.KeyFault);
 		Assert.Single(client.AskedSinceEach);
@@ -96,12 +96,12 @@ public sealed class MessageServiceTests
 	{
 		// The key evidently works, so the bad one is the message's fault,
 		// and asking for it again would only fetch the same bytes.
-		using var mailbox = new Mailbox();
-		var bad = mailbox.Envelope(1) with { Payload = Sealing.Seal().Payload };
+		var mailbox = new Mailbox();
+		var bad = mailbox.Envelope(1) with { Envelope = Sealing.Seal().Envelope };
 		var client = new FakeClient { Inbox = new InboxPage { Messages = [bad, mailbox.Envelope(2)] } };
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		var result = await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.True(result.KeyFault);
 		Assert.Equal(2, history.PollFrom);
@@ -112,12 +112,12 @@ public sealed class MessageServiceTests
 	{
 		// Every pushed message is collected once more by the poll. It must
 		// not chime twice.
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient { Inbox = new InboxPage { Messages = [mailbox.Envelope(5)] } };
 		var history = new FakeHistory();
 		history.Held.Add(new LinkMessage { Id = 5, Subject = "Pushed" });
 
-		var result = await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		var result = await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.Equal(0, result.Received);
 		Assert.Equal(5, history.PollFrom);
@@ -127,7 +127,7 @@ public sealed class MessageServiceTests
 	[Fact]
 	public async Task OneSyncWalksNoMoreThanItsShareOfPages()
 	{
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient();
 		for (var id = 1; id <= MessageService.PagesPerSync + 1; id++)
 		{
@@ -136,7 +136,7 @@ public sealed class MessageServiceTests
 
 		var history = new FakeHistory();
 
-		await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.Equal(MessageService.PagesPerSync, client.AskedSinceEach.Count);
 		Assert.Equal(MessageService.PagesPerSync, history.PollFrom);
@@ -145,13 +145,13 @@ public sealed class MessageServiceTests
 	[Fact]
 	public async Task ALaterPageFailingKeepsWhatTheEarlierOnesBrought()
 	{
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient();
 		client.Pages.Enqueue(new InboxPage { Messages = [mailbox.Envelope(1)], More = true });
 		client.Pages.Enqueue(InboxPage.Failed);
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		var result = await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.False(result.Succeeded);
 		Assert.Single(history.Held);
@@ -165,7 +165,7 @@ public sealed class MessageServiceTests
 		// as a failure would clear its unread badge on every quiet poll.
 		var client = new FakeClient { Inbox = new InboxPage { Messages = [], Unread = 3 } };
 
-		var result = await Service(client, new FakeHistory(), "key").SyncAsync();
+		var result = await Service(client, new FakeHistory(), Sealing.NewKeys()).SyncAsync();
 
 		Assert.True(result.Succeeded);
 		Assert.Equal(0, result.Received);
@@ -177,7 +177,7 @@ public sealed class MessageServiceTests
 	{
 		var client = new FakeClient { Inbox = InboxPage.Failed };
 
-		var result = await Service(client, new FakeHistory(), "key").SyncAsync();
+		var result = await Service(client, new FakeHistory(), Sealing.NewKeys()).SyncAsync();
 
 		Assert.False(result.Succeeded);
 		// -1, not 0. Nothing should paint a badge from a number nobody got.
@@ -194,7 +194,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient { Inbox = Page(sealed_) };
 
 		// Signed in, holding a key — just not the one this was sealed to.
-		var result = await Service(client, new FakeHistory(), Sealing.StrangersPrivateKey()).SyncAsync();
+		var result = await Service(client, new FakeHistory(), Sealing.NewKeys()).SyncAsync();
 
 		Assert.True(result.KeyFault);
 		Assert.Equal(0, result.Received);
@@ -208,7 +208,7 @@ public sealed class MessageServiceTests
 		var sealed_ = Sealing.Seal();
 		var client = new FakeClient { Inbox = Page(sealed_) };
 
-		var result = await Service(client, new FakeHistory(), privateKey: string.Empty).SyncAsync();
+		var result = await Service(client, new FakeHistory(), keys: null).SyncAsync();
 
 		Assert.True(result.KeyFault);
 		Assert.Equal(1, client.KeyFaultsReported);
@@ -222,11 +222,11 @@ public sealed class MessageServiceTests
 		{
 			Inbox = new InboxPage
 			{
-				Messages = [sealed_.Envelope(1), sealed_.Envelope(2), sealed_.Envelope(3)],
+				Messages = [sealed_.Message(1), sealed_.Message(2), sealed_.Message(3)],
 			},
 		};
 
-		await Service(client, new FakeHistory(), privateKey: string.Empty).SyncAsync();
+		await Service(client, new FakeHistory(), keys: null).SyncAsync();
 
 		Assert.Equal(1, client.KeyFaultsReported);
 	}
@@ -237,7 +237,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		var service = new MessageService(client, new FakeHistory(), new FakeKeys("key"), sessions);
+		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions);
 
 		var result = await service.SyncAsync();
 
@@ -251,8 +251,8 @@ public sealed class MessageServiceTests
 		var sealed_ = Sealing.Seal();
 		var history = new FakeHistory();
 
-		var message = await Service(new FakeClient(), history, sealed_.PrivateKeyPem)
-			.ReceivePushAsync(sealed_.WrappedKey, sealed_.Payload);
+		var message = await Service(new FakeClient(), history, sealed_.Keys)
+			.ReceivePushAsync(sealed_.Message());
 
 		Assert.NotNull(message);
 		Assert.Equal(Sealing.ExpectedId, message.Id);
@@ -276,8 +276,8 @@ public sealed class MessageServiceTests
 
 		try
 		{
-			await Service(new FakeClient(), history, sealed_.PrivateKeyPem)
-				.ReceivePushAsync(sealed_.WrappedKey, sealed_.Payload);
+			await Service(new FakeClient(), history, sealed_.Keys)
+				.ReceivePushAsync(sealed_.Message());
 
 			Assert.NotNull(heard);
 			Assert.Equal(Sealing.ExpectedId, heard.Message.Id);
@@ -303,8 +303,8 @@ public sealed class MessageServiceTests
 
 		try
 		{
-			await Service(new FakeClient(), new FakeHistory(), privateKey: string.Empty)
-				.ReceivePushAsync(sealed_.WrappedKey, sealed_.Payload);
+			await Service(new FakeClient(), new FakeHistory(), keys: null)
+				.ReceivePushAsync(sealed_.Message());
 
 			Assert.Equal(0, heard);
 		}
@@ -323,8 +323,8 @@ public sealed class MessageServiceTests
 		var sealed_ = Sealing.Seal();
 		var history = new FakeHistory();
 
-		var message = await Service(new FakeClient(), history, privateKey: string.Empty)
-			.ReceivePushAsync(sealed_.WrappedKey, sealed_.Payload);
+		var message = await Service(new FakeClient(), history, keys: null)
+			.ReceivePushAsync(sealed_.Message());
 
 		Assert.Null(message);
 		Assert.Empty(history.Held);
@@ -338,7 +338,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient { MarkReadSucceeds = false };
 		var history = new FakeHistory();
 
-		await Service(client, history, "key").MarkReadAsync(12);
+		await Service(client, history, Sealing.NewKeys()).MarkReadAsync(12);
 
 		Assert.Contains(12, history.MarkedRead);
 	}
@@ -347,7 +347,7 @@ public sealed class MessageServiceTests
 	public async Task SendingWithoutASessionIsRefusedWithoutACall()
 	{
 		var client = new FakeClient();
-		var service = new MessageService(client, new FakeHistory(), new FakeKeys("key"), new FakeSessions { Session = null });
+		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
 
 		var result = await service.SendAsync(new SendRequest { Subject = "s", Body = "b" });
 
@@ -364,7 +364,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient { Inbox = Page(sealed_) };
 		var history = new FakeHistory();
 
-		await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Equal([Sealing.ExpectedId], Assert.Single(client.Acknowledgements));
 		Assert.True(history.Held[0].Acknowledged);
@@ -379,8 +379,8 @@ public sealed class MessageServiceTests
 		var history = new FakeHistory();
 		history.Held.Add(new LinkMessage { Id = 12 });
 
-		await Service(client, history, "key").SyncAsync();
-		await Service(client, history, "key").SyncAsync();
+		await Service(client, history, Sealing.NewKeys()).SyncAsync();
+		await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.Equal(2, client.Acknowledgements.Count);
 		Assert.False(history.Held[0].Acknowledged);
@@ -393,7 +393,7 @@ public sealed class MessageServiceTests
 		var history = new FakeHistory();
 		history.Held.Add(new LinkMessage { Id = 12, Acknowledged = true });
 
-		await Service(client, history, "key").SyncAsync();
+		await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.Empty(client.Acknowledgements);
 	}
@@ -404,7 +404,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var history = new FakeHistory();
 
-		await Service(client, history, "key").SendAsync(new SendRequest { Subject = "Moved", Body = "The 14th.", To = "Jo B" });
+		await Service(client, history, Sealing.NewKeys()).SendAsync(new SendRequest { Subject = "Moved", Body = "The 14th.", To = "Jo B" });
 
 		var kept = Assert.Single(history.SentHeld);
 		Assert.Equal("Moved", kept.Subject);
@@ -421,7 +421,7 @@ public sealed class MessageServiceTests
 		history.SentHeld.Add(new SentMessage { Id = 20, Recipients = 1, Received = 1, Read = 1 });
 		history.SentHeld.Add(new SentMessage { Id = 21, Recipients = 1 });
 
-		await Service(client, history, "key").SyncAsync();
+		await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.Equal([21L], Assert.Single(client.ReceiptsAskedFor));
 	}
@@ -438,7 +438,7 @@ public sealed class MessageServiceTests
 
 		try
 		{
-			await Service(client, history, "key").SyncAsync();
+			await Service(client, history, Sealing.NewKeys()).SyncAsync();
 		}
 		finally
 		{
@@ -456,7 +456,7 @@ public sealed class MessageServiceTests
 		var history = new FakeHistory();
 		history.SentHeld.Add(new SentMessage { Id = 21, Recipients = 1 });
 
-		var result = await Service(client, history, "key").SyncAsync();
+		var result = await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.True(result.Succeeded);
 		Assert.Equal(ReceiptState.Sent, history.SentHeld[0].State);
@@ -481,35 +481,35 @@ public sealed class MessageServiceTests
 		var exception = Assert.Throws<ArgumentNullException>(() => new MessageService(
 			missing == "client" ? null! : new FakeClient(),
 			missing == "history" ? null! : new FakeHistory(),
-			missing == "keys" ? null! : new FakeKeys("key"),
+			missing == "keys" ? null! : Sealing.Store(Sealing.NewKeys()),
 			missing == "sessions" ? null! : new FakeSessions()));
 
 		Assert.Equal(missing, exception.ParamName);
 	}
 
-	private static MessageService Service(FakeClient client, FakeHistory history, string privateKey) =>
-		new(client, history, new FakeKeys(privateKey), new FakeSessions());
+	private static MessageService Service(FakeClient client, FakeHistory history, DeviceKeys? keys) =>
+		new(client, history, Sealing.Store(keys), new FakeSessions());
 
 	/// <summary>One sealed envelope, as a page of the inbox.</summary>
 	private static InboxPage Page(Sealing.Sealed sealed_, int unread = 0) => new()
 	{
-		Messages = [sealed_.Envelope()],
+		Messages = [sealed_.Message()],
 		Unread = unread,
 	};
 
 	/// <summary>
-	/// One keypair, and as many envelopes sealed to it as a test wants,
+	/// One set of keys, and as many envelopes sealed to it as a test wants,
 	/// each carrying its own id — for the tests that need a page of
-	/// several messages one key opens.
+	/// several messages they open.
 	/// </summary>
 	[Fact]
 	public async Task OnFirebaseAMessageFromWhoItSaysOpens()
 	{
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
-		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] } };
+		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Message(500)] } };
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		var result = await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Equal(1, result.Received);
 		Assert.Equal(500, history.Held.Single().Id);
@@ -522,10 +522,10 @@ public sealed class MessageServiceTests
 	public async Task OnFirebaseAMessageSealedAsSomeoneElseIsRefusedWithoutBlamingTheKey(long sealedId, long sealedSender)
 	{
 		var sealed_ = SealedFrom(sealedId, sealedSender);
-		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] } };
+		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Message(500)] } };
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		var result = await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Empty(history.Held);
 		Assert.False(result.KeyFault);
@@ -545,11 +545,11 @@ public sealed class MessageServiceTests
 		{
 			Inbox = new InboxPage
 			{
-				Messages = [new SealedMessage { Id = 500, WrappedKey = "garbage", Payload = "garbage", SenderMemberId = 8 }],
+				Messages = [new SealedMessage { Id = 500, Envelope = new Envelope(1, "garbage", "garbage"), SenderMemberId = 8 }],
 			},
 		};
 
-		var result = await Service(client, history, Sealing.StrangersPrivateKey()).SyncAsync();
+		var result = await Service(client, history, Sealing.NewKeys()).SyncAsync();
 
 		Assert.False(result.KeyFault);
 		Assert.Equal(0, result.Received);
@@ -557,33 +557,90 @@ public sealed class MessageServiceTests
 		Assert.Equal(500, history.PollFrom);
 	}
 
-	[Fact]
-	public async Task APushFromFirebaseIsCheckedTheSameWay()
+	[Theory]
+	[InlineData(500, 9)]
+	[InlineData(501, 8)]
+	public async Task APushIsCheckedTheSameWay(long id, long sender)
 	{
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
 		var history = new FakeHistory();
-		var service = Service(new FakeClient(), history, sealed_.PrivateKeyPem);
+		var service = Service(new FakeClient(), history, sealed_.Keys);
 
-		Assert.Null(await service.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, "500", "9")));
-		Assert.Null(await service.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, "501", "8")));
-		Assert.Null(await service.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, "500", "nonsense")));
+		Assert.Null(await service.ReceivePushAsync(sealed_.Message(id, sender)));
 		Assert.Empty(history.Held);
 
-		Assert.NotNull(await service.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, "500", "8")));
+		Assert.NotNull(await service.ReceivePushAsync(sealed_.Message(500)));
 		Assert.Single(history.Held);
 	}
 
 	[Fact]
-	public async Task APushFromFellowshipHasNoSenderToCheck()
+	public async Task APushTooBigToCarryItsMessageFetchesIt()
 	{
-		var sealed_ = Sealing.Seal();
+		var sealed_ = SealedFrom(id: 500, senderId: 8);
+		var client = new FakeClient { One = new InboxMessage { Message = sealed_.Message(500) } };
 		var history = new FakeHistory();
 
-		var message = await Service(new FakeClient(), history, sealed_.PrivateKeyPem)
-			.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, id: "4242", sender: null));
+		var message = await Service(client, history, sealed_.Keys).ReceivePushAsync(Sealing.Sealed.Pointer(500));
 
-		Assert.NotNull(message);
-		Assert.Equal(Sealing.ExpectedId, message.Id);
+		Assert.Equal(Sealing.ExpectedSubject, message!.Subject);
+		Assert.Equal([500L], client.AskedForOne);
+		Assert.Equal(500, Assert.Single(history.Held).Id);
+
+		// Receiving has to go on working while the intergroup's site is down.
+		Assert.Equal(0, client.DirectoryFetches);
+	}
+
+	[Fact]
+	public async Task AFetchedMessageIsCheckedTheSameWay()
+	{
+		var sealed_ = SealedFrom(id: 500, senderId: 9);
+		var client = new FakeClient { One = new InboxMessage { Message = sealed_.Message(500) } };
+		var history = new FakeHistory();
+
+		Assert.Null(await Service(client, history, sealed_.Keys).ReceivePushAsync(Sealing.Sealed.Pointer(500)));
+		Assert.Empty(history.Held);
+	}
+
+	[Fact]
+	public async Task AMessageThatHasGoneSaysItIsUnavailable()
+	{
+		var client = new FakeClient { One = new InboxMessage { Gone = true } };
+		var history = new FakeHistory
+		{
+			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, 1),
+		};
+
+		var message = await Service(client, history, Sealing.NewKeys()).ReceivePushAsync(Sealing.Sealed.Pointer(500));
+
+		Assert.Equal("Message unavailable", message!.Subject);
+		Assert.Equal("Sue M", message.Sender);
+
+		var held = Assert.Single(history.Held);
+		Assert.Equal(500, held.Id);
+
+		// There is nothing on the server to say it arrived.
+		Assert.True(held.Acknowledged);
+	}
+
+	[Fact]
+	public async Task AMessageThatCouldNotBeFetchedIsLeftForTheNextSync()
+	{
+		var history = new FakeHistory();
+
+		Assert.Null(await Service(new FakeClient(), history, Sealing.NewKeys()).ReceivePushAsync(Sealing.Sealed.Pointer(500)));
+		Assert.Empty(history.Held);
+	}
+
+	[Fact]
+	public async Task NobodySignedInFetchesNothing()
+	{
+		var client = new FakeClient { One = new InboxMessage { Gone = true } };
+		var history = new FakeHistory();
+		var service = new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
+
+		Assert.Null(await service.ReceivePushAsync(Sealing.Sealed.Pointer(500)));
+		Assert.Empty(client.AskedForOne);
+		Assert.Empty(history.Held);
 	}
 
 	[Fact]
@@ -592,12 +649,12 @@ public sealed class MessageServiceTests
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
 		var client = new FakeClient
 		{
-			Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] },
+			Inbox = new InboxPage { Messages = [sealed_.Message(500)] },
 			Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = 8, Name = "Sue M" }] },
 		};
 		var history = new FakeHistory();
 
-		await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Equal("Sue M", history.Held.Single().Sender);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -609,12 +666,12 @@ public sealed class MessageServiceTests
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
 		var client = new FakeClient
 		{
-			Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] },
+			Inbox = new InboxPage { Messages = [sealed_.Message(500)] },
 			Directory = new FellowshipDirectory { Members = [new DirectoryMember { Id = 9, Name = "Someone else" }] },
 		};
 		var history = new FakeHistory();
 
-		await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Equal(Sealing.ExpectedSender, history.Held.Single().Sender);
 	}
@@ -623,10 +680,10 @@ public sealed class MessageServiceTests
 	public async Task WordPressBeingDownDoesNotStopMessagesArriving()
 	{
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
-		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] } };
+		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Message(500)] } };
 		var history = new FakeHistory();
 
-		var result = await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		var result = await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.True(result.Succeeded);
 		Assert.Equal(Sealing.ExpectedSender, history.Held.Single().Sender);
@@ -636,21 +693,21 @@ public sealed class MessageServiceTests
 	[Fact]
 	public async Task TheDirectoryIsAskedOnceASyncHoweverManyMessagesArrive()
 	{
-		using var mailbox = new Mailbox();
+		var mailbox = new Mailbox();
 		var client = new FakeClient
 		{
 			Inbox = new InboxPage
 			{
 				Messages =
 				[
-					mailbox.Envelope(1) with { SenderMemberId = 0 },
-					mailbox.Envelope(2) with { SenderMemberId = 0 },
+					mailbox.Envelope(1),
+					mailbox.Envelope(2),
 				],
 			},
 		};
 		var history = new FakeHistory();
 
-		await Service(client, history, mailbox.PrivateKey).SyncAsync();
+		await Service(client, history, mailbox.Keys).SyncAsync();
 
 		Assert.Equal(1, client.DirectoryFetches);
 	}
@@ -659,13 +716,13 @@ public sealed class MessageServiceTests
 	public async Task AKnownSenderAndARecentAnswerMeanNoNeedToAsk()
 	{
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
-		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] } };
+		var client = new FakeClient { Inbox = new InboxPage { Messages = [sealed_.Message(500)] } };
 		var history = new FakeHistory
 		{
 			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
 		};
 
-		await Service(client, history, sealed_.PrivateKeyPem).SyncAsync();
+		await Service(client, history, sealed_.Keys).SyncAsync();
 
 		Assert.Equal(0, client.DirectoryFetches);
 		Assert.Equal("Sue M", history.Held.Single().Sender);
@@ -676,7 +733,7 @@ public sealed class MessageServiceTests
 	{
 		var client = new FakeClient();
 
-		await Service(client, new FakeHistory(), "key").SyncAsync();
+		await Service(client, new FakeHistory(), Sealing.NewKeys()).SyncAsync();
 
 		Assert.Equal(0, client.DirectoryFetches);
 	}
@@ -691,8 +748,8 @@ public sealed class MessageServiceTests
 			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, 1),
 		};
 
-		var message = await Service(client, history, sealed_.PrivateKeyPem)
-			.ReceivePushAsync(SealedMessage.FromPush(sealed_.WrappedKey, sealed_.Payload, "500", "8"));
+		var message = await Service(client, history, sealed_.Keys)
+			.ReceivePushAsync(sealed_.Message(500));
 
 		Assert.Equal("Sue M", message!.Sender);
 		Assert.Equal(0, client.DirectoryFetches);
@@ -704,7 +761,7 @@ public sealed class MessageServiceTests
 		var sealed_ = SealedFrom(id: 500, senderId: 8);
 		var client = new FakeClient
 		{
-			Inbox = new InboxPage { Messages = [sealed_.Envelope(500) with { SenderMemberId = 8 }] },
+			Inbox = new InboxPage { Messages = [sealed_.Message(500)] },
 			Directory = new FellowshipDirectory
 			{
 				Members = [new DirectoryMember { Id = 8, Name = "Sue M" }, new DirectoryMember { Id = 2, Name = "Dave P" }],
@@ -712,7 +769,7 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions();
 
-		await new MessageService(client, new FakeHistory(), new FakeKeys(sealed_.PrivateKeyPem), sessions).SyncAsync();
+		await new MessageService(client, new FakeHistory(), Sealing.Store(sealed_.Keys), sessions).SyncAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 	}
@@ -732,7 +789,7 @@ public sealed class MessageServiceTests
 		var sessions = new FakeSessions();
 		var history = new FakeHistory();
 
-		await new MessageService(client, history, new FakeKeys("key"), sessions).LearnNamesAsync();
+		await new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -748,7 +805,7 @@ public sealed class MessageServiceTests
 			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, 1),
 		};
 
-		await new MessageService(new FakeClient(), history, new FakeKeys("key"), sessions).LearnNamesAsync();
+		await new MessageService(new FakeClient(), history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Empty(sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -760,7 +817,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		await new MessageService(client, new FakeHistory(), new FakeKeys("key"), sessions).LearnNamesAsync();
+		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal(0, client.DirectoryFetches);
 	}
@@ -774,35 +831,18 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions { Session = new DeviceSession { Token = "t", MemberId = 2, MemberName = "Dave" } };
 
-		await new MessageService(client, new FakeHistory(), new FakeKeys("key"), sessions).LearnNamesAsync();
+		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave", sessions.Session!.MemberName);
 	}
 
-	private static Sealing.Sealed SealedFrom(long id, long senderId)
+	private static Sealing.Sealed SealedFrom(long id, long senderId) => Sealing.Seal(Sealing.Payload(id, senderId));
+
+	private sealed class Mailbox
 	{
-		var payload = Sealing.Payload();
-		payload["id"] = id;
-		payload["sender_id"] = senderId;
+		public DeviceKeys Keys { get; } = Sealing.NewKeys();
 
-		return Sealing.Seal(payload);
-	}
-
-	private sealed class Mailbox : IDisposable
-	{
-		private readonly RSA _rsa = RSA.Create(Sealing.KeyBits);
-
-		public string PrivateKey => _rsa.ExportPkcs8PrivateKeyPem();
-
-		public SealedMessage Envelope(long id)
-		{
-			var payload = Sealing.Payload();
-			payload["id"] = id;
-
-			return Sealing.SealTo(_rsa, payload).Envelope(id);
-		}
-
-		public void Dispose() => _rsa.Dispose();
+		public SealedMessage Envelope(long id) => new Sealing.Sealed(Sealing.SealTo(Keys, Sealing.Payload(id)), Keys).Message(id);
 	}
 
 	// ── Doubles ──────────────────────────────────────────────────────────
@@ -843,6 +883,18 @@ public sealed class MessageServiceTests
 			AskedSinceEach.Add(sinceId);
 
 			return Task.FromResult(Pages.Count > 0 ? Pages.Dequeue() : Inbox);
+		}
+
+		/// <summary>What asking for one message answers. Not reached, unless a test says.</summary>
+		public InboxMessage One { get; set; } = new();
+
+		public List<long> AskedForOne { get; } = [];
+
+		public Task<InboxMessage> FetchMessageAsync(string token, long messageId, CancellationToken cancellationToken = default)
+		{
+			AskedForOne.Add(messageId);
+
+			return Task.FromResult(One);
 		}
 
 		public Task<bool> ReportKeyFaultAsync(string token, CancellationToken cancellationToken = default)
@@ -923,7 +975,7 @@ public sealed class MessageServiceTests
 		public Task<bool> UpdatePushTokenAsync(string token, string pushToken, CancellationToken cancellationToken = default) =>
 			Task.FromResult(true);
 
-		public Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, CancellationToken cancellationToken = default) =>
+		public Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, DeviceKeys keys, CancellationToken cancellationToken = default) =>
 			Task.FromResult(RotateKeyResult.Ok());
 
 		public Task<bool> SignOutAsync(string token, CancellationToken cancellationToken = default) =>
@@ -1072,21 +1124,6 @@ public sealed class MessageServiceTests
 
 		public Task<HistoryMerge> MergeAsync(long memberId, HistorySnapshot incoming, CancellationToken cancellationToken = default) =>
 			Task.FromResult(new HistoryMerge(HistoryMergeOutcome.NotWritten));
-	}
-
-	private sealed class FakeKeys(string privateKey) : IDeviceKeyStore
-	{
-		public Task<bool> HasKeyAsync() => Task.FromResult(!string.IsNullOrEmpty(privateKey));
-
-		public Task<string> RegenerateAsync() => Task.FromResult("public");
-
-		public Task<string> ImportAsync(string privateKeyPem) => Task.FromResult("public");
-
-		public Task<string> PublicKeyAsync() => Task.FromResult("public");
-
-		public Task<string> PrivateKeyAsync() => Task.FromResult(privateKey);
-
-		public Task ClearAsync() => Task.CompletedTask;
 	}
 
 	private sealed class FakeSessions : ISessionStore

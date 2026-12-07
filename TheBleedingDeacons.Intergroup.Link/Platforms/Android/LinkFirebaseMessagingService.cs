@@ -59,9 +59,9 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 	///
 	/// <para>Firebase allows roughly twenty seconds for a high-priority
 	/// message before it stops waiting and may kill the process. Ten
-	/// leaves room to give up tidily inside that budget. Nothing on this
-	/// path makes a network call — the message arrived in the payload —
-	/// so ten seconds is an enormous margin over what it takes.</para>
+	/// leaves room to give up tidily inside that budget. Most messages
+	/// arrive in the push and need no network at all; one too big for it
+	/// is a single read from Firebase.</para>
 	/// </summary>
 	private static readonly TimeSpan DeliveryBudget = TimeSpan.FromSeconds(10);
 
@@ -109,11 +109,10 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 				return;
 			}
 
-			if (!data.TryGetValue("k", out var wrappedKey) || !data.TryGetValue("p", out var payload))
+			if (SealedMessage.FromPush(fields) is not { } pushed)
 			{
-				// Not one of ours, or a Fellowship older than this build.
-				// Ignored rather than reported: the poll will collect
-				// whatever it was.
+				// Not one of ours. Ignored rather than reported: the poll
+				// will collect whatever it was.
 				return;
 			}
 
@@ -132,18 +131,15 @@ public sealed class LinkFirebaseMessagingService : FirebaseMessagingService
 				return;
 			}
 
-			data.TryGetValue("id", out var id);
-			data.TryGetValue("s", out var sender);
-
-			var stored = service.ReceivePushAsync(SealedMessage.FromPush(wrappedKey, payload, id, sender))
+			var stored = service.ReceivePushAsync(pushed)
 				.WaitAsync(DeliveryBudget)
 				.GetAwaiter()
 				.GetResult();
 
 			if (stored is null)
 			{
-				// The envelope would not open — almost always a keypair
-				// this handset has lost. Nothing is shown, because "New
+				// The message would not open — almost always keys this
+				// handset has lost — or could not be fetched. Nothing is shown, because "New
 				// message" for something the app cannot display is worse
 				// than silence. The next sync reports the key fault, with a
 				// session token to hand.

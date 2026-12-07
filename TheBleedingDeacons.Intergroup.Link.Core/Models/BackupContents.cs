@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using TheBleedingDeacons.Principle.Keys;
 
 namespace TheBleedingDeacons.Intergroup.Link.Models;
 
@@ -12,10 +12,9 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 /// holds the property names of this file to a fixed list, so adding one means
 /// changing that list on purpose.</para>
 ///
-/// <para><b>It does hold this phone's private key</b>, since version 2. That is
-/// what lets a new phone take the old one's place and read what was sealed to
-/// it, and it is why the passphrase matters more than it did. The key opens
-/// messages. It proves nothing to anybody. See <see cref="BackupDevice"/>.</para>
+/// <para><b>It does hold this phone's private keys.</b> They let a new phone take
+/// the old one's place and read what was sealed to it, and they are why the
+/// passphrase matters. Alone they sign nobody in. See <see cref="BackupDevice"/>.</para>
 /// </summary>
 public sealed record BackupContents
 {
@@ -32,17 +31,17 @@ public sealed record BackupContents
 	public BackupSettings? Settings { get; init; }
 
 	/// <summary>
-	/// Which device this phone was, for taking its place. Absent from every
-	/// version 1 file, and from a backup made on a phone with no key.
+	/// Which device this phone was, for taking its place. Absent from a
+	/// backup made on a phone with no keys.
 	/// </summary>
 	public BackupDevice? Device { get; init; }
 }
 
 /// <summary>
-/// The device a backup came from: its id and its private key.
+/// The device a backup came from: its id and its private keys.
 ///
 /// <para><b>Neither of these signs in.</b> Taking a device over needs a fresh
-/// sign-in as the member it belongs to, and the key has to be the one the device
+/// sign-in as the member it belongs to, and the keys have to be the ones the device
 /// holds now, so a backup from before a key replacement can't do it. An admin's
 /// revoke stays final too. See <c>takeOverDevice</c> in Fellowship's Functions.
 /// </para>
@@ -52,27 +51,11 @@ public sealed record BackupDevice
 	/// <summary>The Firebase device id, <c>d_</c> and hex.</summary>
 	public string Id { get; init; } = string.Empty;
 
-	/// <summary>The private half, as PKCS#8 PEM.</summary>
-	public string PrivateKey { get; init; } = string.Empty;
+	/// <summary>The phone's keys, as <see cref="DeviceKeys.Export"/> writes them.</summary>
+	public string Keys { get; init; } = string.Empty;
 
-	/// <summary>
-	/// The public half as base64 SubjectPublicKeyInfo, which is the form the device
-	/// holds it in, or empty when the key can't be read.
-	/// </summary>
-	public string PublicKey()
-	{
-		try
-		{
-			using var rsa = RSA.Create();
-			rsa.ImportFromPem(PrivateKey);
-
-			return Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo());
-		}
-		catch (Exception e) when (e is CryptographicException or ArgumentException)
-		{
-			return string.Empty;
-		}
-	}
+	/// <summary>The keys, or null when that isn't what they are.</summary>
+	public DeviceKeys? ReadKeys() => DeviceKeys.Import(Keys);
 
 	/// <summary>A record prints its members by default, and this one must never be printed.</summary>
 	public override string ToString() => $"BackupDevice {{ Id = {Id} }}";

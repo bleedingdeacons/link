@@ -21,7 +21,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// </summary>
 public sealed class SessionStore : ISessionStore
 {
-	private const string Name = "link_device_session";
+	private const string Name = "link_session";
 
 	private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

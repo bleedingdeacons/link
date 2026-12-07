@@ -855,9 +855,9 @@ jobs:
           the handset, it will refuse to install over it with
           `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
 
-          **Do not uninstall to get past that.** Link's device token and its RSA
-          private key live in `SecureStorage`. Each message is sealed to that
-          handset's key when it is sent, and the server keeps only the sealed
+          **Do not uninstall to get past that.** Link's device token and its
+          private keys live in `SecureStorage`. Each message is sealed to that
+          handset's keys when it is sent, and the server keeps only the sealed
           copy — so uninstalling makes every message already sent to that
           handset unreadable, and the local history goes with it. The only way
           back is a Link backup taken beforehand, restored on the sign-in

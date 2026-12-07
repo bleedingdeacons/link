@@ -28,7 +28,7 @@ public sealed class DeviceChangeTests
 
 	[Fact]
 	public void AMessagePushIsNotANotice() =>
-		Assert.Null(DeviceNotice.FromPush(new Dictionary<string, string> { ["v"] = "1", ["id"] = "1", ["k"] = "key", ["p"] = "payload" }));
+		Assert.Null(DeviceNotice.FromPush(new Dictionary<string, string> { ["v"] = "1", ["id"] = "1", ["c"] = "ciphertext", ["p"] = "payload" }));
 
 	[Theory]
 	[InlineData("signOut")]
