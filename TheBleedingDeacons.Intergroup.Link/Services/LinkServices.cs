@@ -188,7 +188,7 @@ public static class LinkServices
 		{
 			lock (Gate)
 			{
-				return _messages ??= new MessageService(Client, History, Keys, Sessions);
+				return _messages ??= new MessageService(Client, Client, Client, History, History, Keys, Sessions);
 			}
 		}
 	}

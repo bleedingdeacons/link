@@ -114,7 +114,7 @@ public sealed class World : IDisposable
 	public JsonMessageHistory History => _history ??= new JsonMessageHistory(Path.Combine(_directory, "messages.bin"), _historyKey);
 
 	public MessageService Handset =>
-		_handset ??= new MessageService(Fellowship, History, Keys, Sessions);
+		_handset ??= new MessageService(Fellowship, Fellowship, Fellowship, History, History, Keys, Sessions);
 
 	/// <summary>The style and the switches, which a backup carries.</summary>
 	public FakeScreenChoices Choices { get; } = new();

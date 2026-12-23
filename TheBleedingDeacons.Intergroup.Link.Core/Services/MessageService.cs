@@ -48,19 +48,28 @@ public sealed class MessageService : IMessageService
 	/// <summary>How long what the directory said about senders is trusted before asking again.</summary>
 	private const long SenderNamesLifetimeSeconds = 24 * 60 * 60;
 
-	private readonly IFellowshipClient _client;
-	private readonly IMessageHistory _history;
+	private readonly IInboxClient _inbox;
+	private readonly IOutboxClient _outbox;
+	private readonly IDirectoryClient _directory;
+	private readonly IMessageStore _history;
+	private readonly ISenderNameStore _names;
 	private readonly IDeviceKeyStore _keys;
 	private readonly ISessionStore _sessions;
 
 	public MessageService(
-		IFellowshipClient client,
-		IMessageHistory history,
+		IInboxClient inbox,
+		IOutboxClient outbox,
+		IDirectoryClient directory,
+		IMessageStore history,
+		ISenderNameStore names,
 		IDeviceKeyStore keys,
 		ISessionStore sessions)
 	{
-		_client = client ?? throw new ArgumentNullException(nameof(client));
+		_inbox = inbox ?? throw new ArgumentNullException(nameof(inbox));
+		_outbox = outbox ?? throw new ArgumentNullException(nameof(outbox));
+		_directory = directory ?? throw new ArgumentNullException(nameof(directory));
 		_history = history ?? throw new ArgumentNullException(nameof(history));
+		_names = names ?? throw new ArgumentNullException(nameof(names));
 		_keys = keys ?? throw new ArgumentNullException(nameof(keys));
 		_sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
 	}
@@ -83,7 +92,7 @@ public sealed class MessageService : IMessageService
 			.Concat((await _history.DeletedAsync(cancellationToken).ConfigureAwait(false)).Select(d => d.Id))
 			.ToHashSet();
 
-		var names = await _history.SenderNamesAsync(cancellationToken).ConfigureAwait(false);
+		var names = await _names.SenderNamesAsync(cancellationToken).ConfigureAwait(false);
 		var askedDirectory = false;
 
 		DeviceKeys? keys = null;
@@ -95,7 +104,7 @@ public sealed class MessageService : IMessageService
 
 		for (var pages = 0; pages < PagesPerSync; pages++)
 		{
-			var page = await _client.FetchInboxAsync(session.Token, since, cancellationToken).ConfigureAwait(false);
+			var page = await _inbox.FetchInboxAsync(session.Token, since, cancellationToken).ConfigureAwait(false);
 			if (!page.Succeeded)
 			{
 				// Whatever earlier pages brought is already kept, and the
@@ -208,7 +217,7 @@ public sealed class MessageService : IMessageService
 				unopened,
 				fetched);
 
-			await _client.ReportKeyFaultAsync(session.Token, cancellationToken).ConfigureAwait(false);
+			await _inbox.ReportKeyFaultAsync(session.Token, cancellationToken).ConfigureAwait(false);
 		}
 
 		// Said out loud even when nothing arrived, because a screen that
@@ -286,7 +295,7 @@ public sealed class MessageService : IMessageService
 			return new InboxMessage();
 		}
 
-		var fetched = await _client.FetchMessageAsync(session.Token, pushed.Id, cancellationToken).ConfigureAwait(false);
+		var fetched = await _inbox.FetchMessageAsync(session.Token, pushed.Id, cancellationToken).ConfigureAwait(false);
 
 		if (fetched.Gone)
 		{
@@ -307,7 +316,7 @@ public sealed class MessageService : IMessageService
 		message = Named(
 			envelope,
 			message,
-			await _history.SenderNamesAsync(cancellationToken).ConfigureAwait(false));
+			await _names.SenderNamesAsync(cancellationToken).ConfigureAwait(false));
 
 		await _history.SaveAsync([message], cancellationToken).ConfigureAwait(false);
 
@@ -340,7 +349,7 @@ public sealed class MessageService : IMessageService
 			return;
 		}
 
-		await _client.MarkReadAsync(session.Token, messageId, cancellationToken).ConfigureAwait(false);
+		await _inbox.MarkReadAsync(session.Token, messageId, cancellationToken).ConfigureAwait(false);
 	}
 
 	public async Task<SendResult> SendAsync(SendRequest request, CancellationToken cancellationToken = default)
@@ -351,7 +360,7 @@ public sealed class MessageService : IMessageService
 			return SendResult.Failed("This device is not signed in.");
 		}
 
-		var result = await _client.SendAsync(session.Token, request, cancellationToken).ConfigureAwait(false);
+		var result = await _outbox.SendAsync(session.Token, request, cancellationToken).ConfigureAwait(false);
 
 		if (result.Succeeded)
 		{
@@ -403,7 +412,7 @@ public sealed class MessageService : IMessageService
 		var unacknowledged = held.Where(m => !m.Acknowledged).Select(m => m.Id).Take(IdsPerRequest).ToList();
 
 		if (unacknowledged.Count > 0
-			&& await _client.MarkReceivedAsync(token, unacknowledged, cancellationToken).ConfigureAwait(false))
+			&& await _inbox.MarkReceivedAsync(token, unacknowledged, cancellationToken).ConfigureAwait(false))
 		{
 			await _history.MarkAcknowledgedAsync(unacknowledged, cancellationToken).ConfigureAwait(false);
 		}
@@ -419,7 +428,7 @@ public sealed class MessageService : IMessageService
 			return;
 		}
 
-		var receipts = await _client.FetchReceiptsAsync(token, waiting, cancellationToken).ConfigureAwait(false);
+		var receipts = await _outbox.FetchReceiptsAsync(token, waiting, cancellationToken).ConfigureAwait(false);
 
 		if (receipts is not { Count: > 0 })
 		{
@@ -524,7 +533,7 @@ public sealed class MessageService : IMessageService
 			return;
 		}
 
-		var current = await _history.SenderNamesAsync(cancellationToken).ConfigureAwait(false);
+		var current = await _names.SenderNamesAsync(cancellationToken).ConfigureAwait(false);
 		await RefreshSenderNamesAsync(session, current, cancellationToken).ConfigureAwait(false);
 	}
 
@@ -533,7 +542,7 @@ public sealed class MessageService : IMessageService
 		SenderNames current,
 		CancellationToken cancellationToken)
 	{
-		var directory = await _client.FetchDirectoryAsync(session.Token, cancellationToken).ConfigureAwait(false);
+		var directory = await _directory.FetchDirectoryAsync(session.Token, cancellationToken).ConfigureAwait(false);
 		if (directory.Members.Count == 0)
 		{
 			return current;
@@ -546,7 +555,7 @@ public sealed class MessageService : IMessageService
 		}
 
 		var fetchedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-		await _history.RememberSenderNamesAsync(names, fetchedAt, cancellationToken).ConfigureAwait(false);
+		await _names.RememberSenderNamesAsync(names, fetchedAt, cancellationToken).ConfigureAwait(false);
 
 		// The other thing only the directory knows: what this member is called, if they
 		// enrolled while WordPress couldn't say.

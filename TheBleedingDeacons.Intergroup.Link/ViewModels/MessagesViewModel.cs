@@ -19,7 +19,7 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 /// Conversations.feature.</para>
 ///
 /// <para><b>It shows the local history, not the server's answer.</b> The
-/// list is filled from <see cref="IMessageHistory"/> every time, and a
+/// list is filled from <see cref="IMessageReader"/> every time, and a
 /// sync is something that happens beside it. So the app opens instantly
 /// with what it already has, works in a tunnel, and does not blank itself
 /// when a poll fails — which is the behaviour that separates a messaging
@@ -28,7 +28,8 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 public sealed partial class MessagesViewModel : ObservableObject
 {
 	private readonly IMessageService _messages;
-	private readonly IMessageHistory _history;
+	private readonly IMessageReader _history;
+	private readonly IMessageRemoval _removal;
 	private readonly IUiDispatcher _dispatcher;
 	private readonly IArrivalSound _sound;
 	private readonly IPullToRefresh _pull;
@@ -37,7 +38,8 @@ public sealed partial class MessagesViewModel : ObservableObject
 
 	public MessagesViewModel(
 		IMessageService messages,
-		IMessageHistory history,
+		IMessageReader history,
+		IMessageRemoval removal,
 		IUiDispatcher dispatcher,
 		IArrivalSound sound,
 		IPullToRefresh pull,
@@ -46,6 +48,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 	{
 		_messages = messages;
 		_history = history;
+		_removal = removal;
 		_dispatcher = dispatcher;
 		_sound = sound;
 		_pull = pull;
@@ -358,7 +361,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 
 		foreach (var id in ids)
 		{
-			await _history.DeleteAsync(id).ConfigureAwait(true);
+			await _removal.DeleteAsync(id).ConfigureAwait(true);
 		}
 
 		EndSelecting();

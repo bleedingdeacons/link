@@ -69,6 +69,7 @@ internal static class HeadlessMessages
 
 		var auth = new DeviceAuthService(
 			LinkServices.Client,
+			LinkServices.Client,
 			LinkServices.Keys,
 			new KeyGeneration(LinkServices.Keys),
 			LinkServices.Sessions,

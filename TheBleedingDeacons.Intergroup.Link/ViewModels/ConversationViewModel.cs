@@ -38,14 +38,16 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 /// </remarks>
 public sealed partial class ConversationViewModel : ObservableObject, IQueryAttributable
 {
-	private readonly IMessageHistory _history;
+	private readonly IMessageReader _history;
+	private readonly IMessageRemoval _removal;
 	private readonly IMessageService _messages;
 
 	private long _id;
 
-	public ConversationViewModel(IMessageHistory history, IMessageService messages)
+	public ConversationViewModel(IMessageReader history, IMessageRemoval removal, IMessageService messages)
 	{
 		_history = history;
+		_removal = removal;
 		_messages = messages;
 	}
 
@@ -141,7 +143,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 			_id = Items.Select(i => i.Entry.Id).FirstOrDefault(other => other != id);
 		}
 
-		await _history.DeleteAsync(id).ConfigureAwait(true);
+		await _removal.DeleteAsync(id).ConfigureAwait(true);
 		await LoadAsync().ConfigureAwait(true);
 
 		return Found;

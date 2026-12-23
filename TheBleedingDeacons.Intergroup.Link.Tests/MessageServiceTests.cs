@@ -237,7 +237,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions);
+		var service = Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions);
 
 		var result = await service.SyncAsync();
 
@@ -347,7 +347,7 @@ public sealed class MessageServiceTests
 	public async Task SendingWithoutASessionIsRefusedWithoutACall()
 	{
 		var client = new FakeClient();
-		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
+		var service = Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
 
 		var result = await service.SendAsync(new SendRequest { Subject = "s", Body = "b" });
 
@@ -472,15 +472,21 @@ public sealed class MessageServiceTests
 	// says which registration is missing.
 
 	[Theory]
-	[InlineData("client")]
+	[InlineData("inbox")]
+	[InlineData("outbox")]
+	[InlineData("directory")]
 	[InlineData("history")]
+	[InlineData("names")]
 	[InlineData("keys")]
 	[InlineData("sessions")]
 	public void EveryDependencyIsRequiredByName(string missing)
 	{
 		var exception = Assert.Throws<ArgumentNullException>(() => new MessageService(
-			missing == "client" ? null! : new FakeClient(),
+			missing == "inbox" ? null! : new FakeClient(),
+			missing == "outbox" ? null! : new FakeClient(),
+			missing == "directory" ? null! : new FakeClient(),
 			missing == "history" ? null! : new FakeHistory(),
+			missing == "names" ? null! : new FakeHistory(),
 			missing == "keys" ? null! : Sealing.Store(Sealing.NewKeys()),
 			missing == "sessions" ? null! : new FakeSessions()));
 
@@ -488,7 +494,11 @@ public sealed class MessageServiceTests
 	}
 
 	private static MessageService Service(FakeClient client, FakeHistory history, DeviceKeys? keys) =>
-		new(client, history, Sealing.Store(keys), new FakeSessions());
+		Over(client, history, Sealing.Store(keys), new FakeSessions());
+
+	/// <summary>The one client and the one history, as each part the service takes.</summary>
+	private static MessageService Over(FakeClient client, FakeHistory history, IDeviceKeyStore keys, ISessionStore sessions) =>
+		new(client, client, client, history, history, keys, sessions);
 
 	/// <summary>One sealed envelope, as a page of the inbox.</summary>
 	private static InboxPage Page(Sealing.Sealed sealed_, int unread = 0) => new()
@@ -636,7 +646,7 @@ public sealed class MessageServiceTests
 	{
 		var client = new FakeClient { One = new InboxMessage { Gone = true } };
 		var history = new FakeHistory();
-		var service = new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
+		var service = Over(client, history, Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
 
 		Assert.Null(await service.ReceivePushAsync(Sealing.Sealed.Pointer(500)));
 		Assert.Empty(client.AskedForOne);
@@ -769,7 +779,7 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions();
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(sealed_.Keys), sessions).SyncAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(sealed_.Keys), sessions).SyncAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 	}
@@ -789,7 +799,7 @@ public sealed class MessageServiceTests
 		var sessions = new FakeSessions();
 		var history = new FakeHistory();
 
-		await new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -805,7 +815,7 @@ public sealed class MessageServiceTests
 			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, 1),
 		};
 
-		await new MessageService(new FakeClient(), history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(new FakeClient(), history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Empty(sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -817,7 +827,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal(0, client.DirectoryFetches);
 	}
@@ -831,7 +841,7 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions { Session = new DeviceSession { Token = "t", MemberId = 2, MemberName = "Dave" } };
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave", sessions.Session!.MemberName);
 	}
