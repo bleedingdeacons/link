@@ -342,7 +342,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 	/// conversation, then stop choosing and redraw.
 	/// </summary>
 	/// <remarks>
-	/// One message at a time through <see cref="IMessageHistory.DeleteAsync"/>,
+	/// One message at a time through <see cref="IMessageRemoval.DeleteAsync"/>,
 	/// the same delete the conversation screen offers, so everything said
 	/// there holds here: nothing is unsent, the server is not told, and
 	/// what was deleted stays deleted. An answer that arrives later to a

@@ -27,7 +27,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// poll got to, and a push does not move that, so a message whose push was
 /// dropped, delayed by Doze, or sent to a rotated FCM token is picked up
 /// on the next pass regardless — even when a later message's push got
-/// through first. See <see cref="IMessageHistory.PollFromAsync"/> for how
+/// through first. See <see cref="IMessageStore.PollFromAsync"/> for how
 /// that used to go wrong.</para>
 /// </summary>
 public sealed class MessageService : IMessageService
@@ -450,7 +450,7 @@ public sealed class MessageService : IMessageService
 	/// phone in the wrong hands, and taking a member's correspondence away
 	/// over a clerical fix would be the wrong default. The handset that
 	/// signs in next is where that gets decided — see
-	/// <see cref="IMessageHistory.AdoptAsync"/>.</para>
+	/// <see cref="IHistoryOwner.AdoptAsync"/>.</para>
 	/// </summary>
 	private async Task SignOutIfRefusedAsync(FellowshipFailure failure)
 	{

@@ -440,7 +440,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 	/// next sync. They did, within seconds, because the poll asked for
 	/// everything above the highest id held and a cleared store held
 	/// none — so the warning was accurate and the button was useless.
-	/// <see cref="IMessageHistory.ClearAsync"/> now leaves a mark behind
+	/// <see cref="IMessageRemoval.ClearAsync"/> now leaves a mark behind
 	/// and cleared messages stay cleared.</para>
 	/// </summary>
 	[RelayCommand]

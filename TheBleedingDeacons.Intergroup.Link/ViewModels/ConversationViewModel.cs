@@ -123,7 +123,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 	/// <remarks>
 	/// <para><b>This phone's copy only</b>, as Clear messages is. Nothing
 	/// is unsent and the server is not told; the confirmation in front of
-	/// this says so. See <see cref="IMessageHistory.DeleteAsync"/>.</para>
+	/// this says so. See <see cref="IMessageRemoval.DeleteAsync"/>.</para>
 	///
 	/// <para><b>The screen is held by another message first</b> when the
 	/// one it was opened on is the one going. The page finds its

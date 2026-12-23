@@ -15,7 +15,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 /// in the wrong hands, and taking somebody's correspondence away over
 /// what is often a clerical correction would be the wrong default. The
 /// handset that signs in next is the place that decision gets revisited:
-/// see <c>IMessageHistory.AdoptAsync</c>, which empties the store when
+/// see <c>IHistoryOwner.AdoptAsync</c>, which empties the store when
 /// the member signing in is not the one it belongs to.</para>
 /// </summary>
 /// <param name="Failure">Which refusal it was.</param>

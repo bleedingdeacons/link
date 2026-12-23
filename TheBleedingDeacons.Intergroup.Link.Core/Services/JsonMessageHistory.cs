@@ -576,13 +576,13 @@ public sealed class JsonMessageHistory : IMessageHistory, IDisposable
 
 	/// <summary>
 	/// Whether this store can answer for this member. No owner recorded
-	/// counts as yes: see <see cref="IMessageHistory.MergeAsync"/>.
+	/// counts as yes: see <see cref="IHistoryBackup.MergeAsync"/>.
 	/// </summary>
 	private static bool BelongsTo(Held held, long memberId) =>
 		memberId > 0 && (held.MemberId == 0 || held.MemberId == memberId);
 
 	/// <summary>
-	/// The two sides as one store. See <see cref="IMessageHistory.MergeAsync"/>.
+	/// The two sides as one store. See <see cref="IHistoryBackup.MergeAsync"/>.
 	///
 	/// <para><b>A sent copy answers to both marks, and a received message
 	/// only to its own.</b> A clear from before sent copies had a mark left
@@ -1029,7 +1029,7 @@ public sealed class JsonMessageHistory : IMessageHistory, IDisposable
 		/// <summary>
 		/// The member these messages belong to, or 0 on a file written
 		/// before anybody recorded one. Zero reads as "somebody else" —
-		/// see <see cref="IMessageHistory.AdoptAsync"/>.
+		/// see <see cref="IHistoryOwner.AdoptAsync"/>.
 		/// </summary>
 		public long MemberId { get; set; }
 
