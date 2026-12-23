@@ -189,6 +189,24 @@ The double tap is a gesture TalkBack and VoiceOver can't make: to them a
 double tap is a single activation. A member using a screen reader can still
 write to the new member from Compose.
 
+## How the client and the history are divided
+
+Screens and services take only the part they use. `IFellowshipClient` and
+`IMessageHistory` are each the sum of smaller interfaces, such as
+`IInboxClient` and `IMessageReader`, and are named only where the app is put
+together: `AddFellowshipParts` registers the one client and the one history as
+all of their parts. A new part has to be added there, and a test fails if it
+isn't.
+
+- `FirebaseFellowshipClient` passes each call to a class under
+  `Services/Firebase`: `FirebaseEnrolment`, `FirebaseInbox`, `FirebaseOutbox`,
+  `FirebaseDirectory` and `FirebaseRecords`. They share one `FirebaseRequests`,
+  which holds the sign-in.
+- `JsonMessageHistory` lets one caller in at a time to read, apply a rule and
+  write. Under `Services/History`, `HistoryFile` is the encrypted file,
+  `HeldHistory` is the rules and `HistoryMerging` is restoring a backup.
+  `HistoryFileFormatTests` pins the file, because phones already hold it.
+
 ## The clearable history
 
 `JsonMessageHistory` keeps one AES-256-GCM encrypted file. One file

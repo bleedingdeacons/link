@@ -110,7 +110,7 @@ a handset more than a page behind everything under the first page.
 So a message that arrived by push is collected once more by the poll. It is
 not *received* twice — nothing chimes for a message already held — but the
 poll's copy carries the read flag, which a push, sealed once at send, never
-does. That is the route into the branch of `JsonMessageHistory.SaveAsync`
+does. That is the route into the branch of `HeldHistory.WithMessages`
 that keeps a local read flag when a second, unread copy is saved over it:
 a member reads a pushed message before the read reaches the server, and the
 poll's copy is still unread.
