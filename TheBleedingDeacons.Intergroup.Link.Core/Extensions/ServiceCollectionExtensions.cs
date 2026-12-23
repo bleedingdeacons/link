@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 
 namespace TheBleedingDeacons.Intergroup.Link.Extensions;
@@ -10,13 +11,13 @@ public static class ServiceCollectionExtensions
 	///
 	/// <para><b>Every part is the one object given here.</b> Two histories over one file
 	/// would each have a write lock of their own, and the client holds the sign-in. The
-	/// whole interfaces aren't registered, so nothing can ask for more than its
+	/// two classes themselves aren't registered, so nothing can ask for more than its
 	/// part.</para>
 	/// </summary>
 	public static IServiceCollection AddFellowshipParts(
 		this IServiceCollection services,
-		IFellowshipClient client,
-		IMessageHistory history) => services
+		FirebaseFellowshipClient client,
+		JsonMessageHistory history) => services
 		.AddSingleton<IEnrolmentClient>(client)
 		.AddSingleton<IPasswordClient>(client)
 		.AddSingleton<IInboxClient>(client)

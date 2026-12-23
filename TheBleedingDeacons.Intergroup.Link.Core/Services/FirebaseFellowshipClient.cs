@@ -26,9 +26,18 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// stays unread on another.</para>
 ///
 /// <para><b>The work is in the parts under <c>Services/Firebase</c>.</b> This makes one of
-/// each and passes every call to it, so that they share one sign-in.</para>
+/// each and passes every call to it, so that they share one sign-in. A screen or a service
+/// takes the interface it uses, and only what puts the app together names this class.</para>
 /// </summary>
-public sealed class FirebaseFellowshipClient : IFellowshipClient
+public sealed class FirebaseFellowshipClient :
+	IEnrolmentClient,
+	IPasswordClient,
+	IInboxClient,
+	IOutboxClient,
+	IDirectoryClient,
+	IDeviceChangesClient,
+	INewFellowsClient,
+	ISessionProof
 {
 	private readonly ISiteClient _site;
 	private readonly FirebaseEnrolment _enrolment;

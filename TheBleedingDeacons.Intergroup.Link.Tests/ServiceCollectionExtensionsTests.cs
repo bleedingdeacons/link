@@ -16,7 +16,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Tests;
 public sealed class ServiceCollectionExtensionsTests
 {
 	[Fact]
-	public void EveryPartIsTheOneObjectAndTheWholeIsNotOnOffer()
+	public void EveryPartIsTheOneObjectAndTheClassesAreNotOnOffer()
 	{
 		using var history = new JsonMessageHistory(
 			Path.Combine(Path.GetTempPath(), "link-tests-never-written.bin"),
@@ -27,8 +27,8 @@ public sealed class ServiceCollectionExtensionsTests
 
 		var registered = new ServiceCollection().AddFellowshipParts(client, history);
 
-		var expected = typeof(IFellowshipClient).GetInterfaces().Select(part => (part, (object)client))
-			.Concat(typeof(IMessageHistory).GetInterfaces().Select(part => (part, (object)history)))
+		var expected = typeof(FirebaseFellowshipClient).GetInterfaces().Select(part => (part, (object)client))
+			.Concat(typeof(JsonMessageHistory).GetInterfaces().Where(part => part != typeof(IDisposable)).Select(part => (part, (object)history)))
 			.OrderBy(part => part.part.Name, StringComparer.Ordinal);
 
 		Assert.Equal(expected, registered

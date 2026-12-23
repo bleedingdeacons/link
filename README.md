@@ -191,11 +191,11 @@ write to the new member from Compose.
 
 ## How the client and the history are divided
 
-Screens and services take only the part they use. `IFellowshipClient` and
-`IMessageHistory` are each the sum of smaller interfaces, such as
-`IInboxClient` and `IMessageReader`, and are named only where the app is put
-together: `AddFellowshipParts` registers the one client and the one history as
-all of their parts. A new part has to be added there, and a test fails if it
+Screens and services take only the interface they use, such as `IInboxClient`
+or `IMessageReader`. There isn't one for the whole client or the whole history.
+`FirebaseFellowshipClient` and `JsonMessageHistory` are named only where the app
+is put together: `AddFellowshipParts` registers the one of each as every
+interface it has. A new interface has to be added there, and a test fails if it
 isn't.
 
 - `FirebaseFellowshipClient` passes each call to a class under

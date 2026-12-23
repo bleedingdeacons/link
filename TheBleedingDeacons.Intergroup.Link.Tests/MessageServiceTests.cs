@@ -862,7 +862,7 @@ public sealed class MessageServiceTests
 	// a mocking framework would add a dependency and a second syntax to
 	// read for no more expressive power.
 
-	private sealed class FakeClient : IFellowshipClient
+	private sealed class FakeClient : IInboxClient, IOutboxClient, IDirectoryClient
 	{
 		public InboxPage Inbox { get; set; } = new() { Messages = [] };
 
@@ -941,32 +941,12 @@ public sealed class MessageServiceTests
 			return Task.FromResult(Receipts);
 		}
 
-		public Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult<IReadOnlyList<DeviceChange>?>([]);
-
-		public Task<IReadOnlyList<NewFellow>?> FetchNewFellowsAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult<IReadOnlyList<NewFellow>?>([]);
-
 		public Task<SendResult> SendAsync(string token, SendRequest request, CancellationToken cancellationToken = default)
 		{
 			SendCalled = true;
 
 			return Task.FromResult(new SendResult { MessageId = 1, Recipients = 1 });
 		}
-
-		public Task<SignInStart?> StartSignInAsync(string provider, CancellationToken cancellationToken = default) =>
-			Task.FromResult<SignInStart?>(null);
-
-		public Task<EnrolmentResult> EnrolAsync(EnrolmentRequest request, CancellationToken cancellationToken = default) =>
-			Task.FromResult(EnrolmentResult.Failed("not used"));
-
-		// Sign-in surface, present to satisfy the interface. These tests are
-		// about what happens to messages once a handset is already enrolled.
-		public Task<bool> RequestPasswordLinkAsync(string email, CancellationToken cancellationToken = default) =>
-			Task.FromResult(false);
-
-		public Task<PasswordSetResult> SetPasswordAsync(string code, string password, CancellationToken cancellationToken = default) =>
-			Task.FromResult(PasswordSetResult.Failed("not used"));
 
 		public FellowshipDirectory Directory { get; set; } = FellowshipDirectory.Empty;
 
@@ -979,20 +959,9 @@ public sealed class MessageServiceTests
 			return Task.FromResult(Directory);
 		}
 
-		public Task<string> SessionProofAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult("id-token");
-
-		public Task<bool> UpdatePushTokenAsync(string token, string pushToken, CancellationToken cancellationToken = default) =>
-			Task.FromResult(true);
-
-		public Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, DeviceKeys keys, CancellationToken cancellationToken = default) =>
-			Task.FromResult(RotateKeyResult.Ok());
-
-		public Task<bool> SignOutAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult(true);
 	}
 
-	private sealed class FakeHistory : IMessageHistory
+	private sealed class FakeHistory : IMessageStore, ISenderNameStore
 	{
 		public List<LinkMessage> Held { get; } = [];
 
@@ -1075,26 +1044,8 @@ public sealed class MessageServiceTests
 			return Task.CompletedTask;
 		}
 
-		public Task DeleteAsync(long messageId, CancellationToken cancellationToken = default)
-		{
-			Held.RemoveAll(m => m.Id == messageId);
-			SentHeld.RemoveAll(m => m.Id == messageId);
-
-			return Task.CompletedTask;
-		}
-
 		public Task<IReadOnlyList<DeletedMessage>> DeletedAsync(CancellationToken cancellationToken = default) =>
 			Task.FromResult<IReadOnlyList<DeletedMessage>>([]);
-
-		public Task ClearAsync(CancellationToken cancellationToken = default)
-		{
-			PollFrom = Held.Count == 0 ? PollFrom : Math.Max(PollFrom, Held.Max(m => m.Id));
-			Held.Clear();
-
-			return Task.CompletedTask;
-		}
-
-		public long Owner { get; private set; }
 
 		public SenderNames Names { get; set; } = SenderNames.None;
 
@@ -1107,33 +1058,6 @@ public sealed class MessageServiceTests
 			return Task.CompletedTask;
 		}
 
-		public Task AdoptAsync(long memberId, CancellationToken cancellationToken = default)
-		{
-			if (Owner != memberId || memberId <= 0)
-			{
-				Held.Clear();
-				PollFrom = 0;
-			}
-
-			Owner = memberId;
-
-			return Task.CompletedTask;
-		}
-
-		public Task ResetAsync(CancellationToken cancellationToken = default)
-		{
-			Held.Clear();
-			PollFrom = 0;
-
-			return Task.CompletedTask;
-		}
-
-		// A sync never backs anything up or restores it.
-		public Task<HistorySnapshot?> SnapshotAsync(long memberId, CancellationToken cancellationToken = default) =>
-			Task.FromResult<HistorySnapshot?>(null);
-
-		public Task<HistoryMerge> MergeAsync(long memberId, HistorySnapshot incoming, CancellationToken cancellationToken = default) =>
-			Task.FromResult(new HistoryMerge(HistoryMergeOutcome.NotWritten));
 	}
 
 	private sealed class FakeSessions : ISessionStore
