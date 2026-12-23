@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -288,7 +287,7 @@ public sealed partial class FellowshipContractTests
 		Assert.Equal((int)limits["signature_bytes"]!, Convert.FromBase64String(Keys.Sign("anything")!).Length);
 		Assert.Equal(
 			(int)limits["envelope_characters"]!,
-			typeof(FirebaseFellowshipClient).GetField("MaxEnvelopeLength", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue());
+			FirebaseOutbox.MaxEnvelopeLength);
 	}
 
 	private static void Vouched(Attestation answer) => Assert.Equal(Attestation.Ok("the-sites-statement"), answer);
