@@ -567,7 +567,7 @@ public sealed class FirebaseFellowshipClientTests
 		Assert.Equal("seq", filter.GetProperty("field").GetProperty("fieldPath").GetString());
 		Assert.Equal("GREATER_THAN", filter.GetProperty("op").GetString());
 		Assert.Equal(
-			(MessageId - FirebaseFellowshipClient.LateArrivalOverlap).ToString(System.Globalization.CultureInfo.InvariantCulture),
+			(MessageId - FirebaseInbox.LateArrivalOverlap).ToString(System.Globalization.CultureInfo.InvariantCulture),
 			filter.GetProperty("value").GetProperty("integerValue").GetString());
 	}
 
@@ -575,7 +575,7 @@ public sealed class FirebaseFellowshipClientTests
 	public void TheLookBehindCoversAnIdTheServerWouldStillAccept()
 	{
 		// Functions' ID_WINDOW_MILLISECONDS is ten minutes.
-		Assert.True(FirebaseFellowshipClient.LateArrivalOverlap >= 10 * 60 * 1000 * 1024L);
+		Assert.True(FirebaseInbox.LateArrivalOverlap >= 10 * 60 * 1000 * 1024L);
 	}
 
 	[Fact]
@@ -603,13 +603,13 @@ public sealed class FirebaseFellowshipClientTests
 	{
 		_google.SignedIn();
 
-		var overlapStart = MessageId - FirebaseFellowshipClient.LateArrivalOverlap;
-		var pages = new Queue<string>([InboxRows(overlapStart + 1, FirebaseFellowshipClient.InboxPageSize), InboxRows(MessageId + 1, 3)]);
+		var overlapStart = MessageId - FirebaseInbox.LateArrivalOverlap;
+		var pages = new Queue<string>([InboxRows(overlapStart + 1, FirebaseInbox.InboxPageSize), InboxRows(MessageId + 1, 3)]);
 		_google.Routes[":runQuery"] = _ => FakeGoogle.Json(pages.Dequeue());
 
 		var page = await Client().FetchInboxAsync(RefreshToken, MessageId);
 
-		Assert.Equal(FirebaseFellowshipClient.InboxPageSize + 3, page.Messages.Count);
+		Assert.Equal(FirebaseInbox.InboxPageSize + 3, page.Messages.Count);
 		Assert.False(page.More);
 	}
 
@@ -617,7 +617,7 @@ public sealed class FirebaseFellowshipClientTests
 	public async Task AFullPagePastTheMarkSaysThereIsMore()
 	{
 		_google.SignedIn();
-		_google.InboxAnswers(InboxRows(MessageId + 1, FirebaseFellowshipClient.InboxPageSize));
+		_google.InboxAnswers(InboxRows(MessageId + 1, FirebaseInbox.InboxPageSize));
 
 		var page = await Client().FetchInboxAsync(RefreshToken, MessageId);
 

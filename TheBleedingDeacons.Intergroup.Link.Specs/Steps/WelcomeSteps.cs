@@ -25,7 +25,7 @@ public sealed class WelcomeSteps(World world)
 	private JoinNotice? _notice;
 
 	/// <summary>One for the scenario, as the app has one, so the names it learns are kept.</summary>
-	private Welcomes Welcomes => _welcomes ??= new(world.Fellowship, world.Sessions, _mark, _clock);
+	private Welcomes Welcomes => _welcomes ??= new(world.Fellowship, world.Fellowship, world.Sessions, _mark, _clock);
 
 	[Given(@"^this phone is member (\d+)'s device ""(.+)""$")]
 	public void ThisPhone(long memberId, string deviceId) =>

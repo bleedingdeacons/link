@@ -23,18 +23,18 @@ public sealed partial class UnlockViewModel : ObservableObject
 	private readonly FingerprintSignIn _fingerprint;
 	private readonly DeviceAuthService _auth;
 	private readonly ISessionStore _sessions;
-	private readonly IMessageHistory _history;
+	private readonly IHistoryOwner _owner;
 
 	public UnlockViewModel(
 		FingerprintSignIn fingerprint,
 		DeviceAuthService auth,
 		ISessionStore sessions,
-		IMessageHistory history)
+		IHistoryOwner owner)
 	{
 		_fingerprint = fingerprint;
 		_auth = auth;
 		_sessions = sessions;
-		_history = history;
+		_owner = owner;
 	}
 
 	[ObservableProperty]
@@ -136,7 +136,7 @@ public sealed partial class UnlockViewModel : ObservableObject
 			await _auth.SignOutAsync().ConfigureAwait(true);
 
 			// Reset, not clear, for the reason SettingsViewModel.RemovePhoneAsync gives.
-			await _history.ResetAsync().ConfigureAwait(true);
+			await _owner.ResetAsync().ConfigureAwait(true);
 
 			if (Shell.Current is AppShell shell)
 			{

@@ -6,7 +6,7 @@ namespace TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 /// <para><b>Why this is a seam rather than a call.</b> Apple's sheet is
 /// iOS-only, and the system hands the app a signed ID token directly. The
 /// interface exists to keep
-/// <see cref="IFellowshipClient"/>'s callers from having to know which
+/// <see cref="IEnrolmentClient"/>'s callers from having to know which
 /// head they are on.</para>
 ///
 /// <para><b>The nonce goes through untouched.</b> It arrives already

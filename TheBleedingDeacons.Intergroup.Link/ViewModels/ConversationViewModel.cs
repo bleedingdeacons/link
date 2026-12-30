@@ -38,14 +38,16 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 /// </remarks>
 public sealed partial class ConversationViewModel : ObservableObject, IQueryAttributable
 {
-	private readonly IMessageHistory _history;
+	private readonly IMessageReader _history;
+	private readonly IMessageRemoval _removal;
 	private readonly IMessageService _messages;
 
 	private long _id;
 
-	public ConversationViewModel(IMessageHistory history, IMessageService messages)
+	public ConversationViewModel(IMessageReader history, IMessageRemoval removal, IMessageService messages)
 	{
 		_history = history;
+		_removal = removal;
 		_messages = messages;
 	}
 
@@ -123,7 +125,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 	/// <remarks>
 	/// <para><b>This phone's copy only</b>, as Clear messages is. Nothing
 	/// is unsent and the server is not told; the confirmation in front of
-	/// this says so. See <see cref="IMessageHistory.DeleteAsync"/>.</para>
+	/// this says so. See <see cref="IMessageRemoval.DeleteAsync"/>.</para>
 	///
 	/// <para><b>The screen is held by another message first</b> when the
 	/// one it was opened on is the one going. The page finds its
@@ -141,7 +143,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 			_id = Items.Select(i => i.Entry.Id).FirstOrDefault(other => other != id);
 		}
 
-		await _history.DeleteAsync(id).ConfigureAwait(true);
+		await _removal.DeleteAsync(id).ConfigureAwait(true);
 		await LoadAsync().ConfigureAwait(true);
 
 		return Found;

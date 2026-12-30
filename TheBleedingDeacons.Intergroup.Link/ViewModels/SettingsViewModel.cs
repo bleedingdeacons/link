@@ -16,7 +16,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
 	private readonly DeviceAuthService _auth;
 	private readonly ISessionStore _sessions;
-	private readonly IMessageHistory _history;
+	private readonly IMessageReader _history;
+	private readonly IMessageRemoval _removal;
+	private readonly IHistoryOwner _owner;
 	private readonly IPushRegistrar _registrar;
 	private readonly INotificationPermission _notifications;
 	private readonly IArrivalSound _sound;
@@ -43,7 +45,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 	public SettingsViewModel(
 		DeviceAuthService auth,
 		ISessionStore sessions,
-		IMessageHistory history,
+		IMessageReader history,
+		IMessageRemoval removal,
+		IHistoryOwner owner,
 		IPushRegistrar registrar,
 		INotificationPermission notifications,
 		IArrivalSound sound,
@@ -61,6 +65,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 		_auth = auth;
 		_sessions = sessions;
 		_history = history;
+		_removal = removal;
+		_owner = owner;
 		_registrar = registrar;
 		_notifications = notifications;
 		_sound = sound;
@@ -440,7 +446,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 	/// next sync. They did, within seconds, because the poll asked for
 	/// everything above the highest id held and a cleared store held
 	/// none — so the warning was accurate and the button was useless.
-	/// <see cref="IMessageHistory.ClearAsync"/> now leaves a mark behind
+	/// <see cref="IMessageRemoval.ClearAsync"/> now leaves a mark behind
 	/// and cleared messages stay cleared.</para>
 	/// </summary>
 	[RelayCommand]
@@ -465,7 +471,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 			return;
 		}
 
-		await _history.ClearAsync().ConfigureAwait(true);
+		await _removal.ClearAsync().ConfigureAwait(true);
 		await LoadAsync().ConfigureAwait(true);
 
 		Notice = "The messages held on this phone have been cleared.";
@@ -827,7 +833,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 			// history, with nothing on screen to say why. Reset keeps the
 			// mark against the member who set it, so the same member
 			// signing back in still does not get back what they cleared.
-			await _history.ResetAsync().ConfigureAwait(true);
+			await _owner.ResetAsync().ConfigureAwait(true);
 
 			if (Shell.Current is AppShell shell)
 			{

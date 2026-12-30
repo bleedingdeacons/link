@@ -23,11 +23,11 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// </summary>
 public sealed class DeviceChanges
 {
-	private readonly IFellowshipClient _client;
+	private readonly IDeviceChangesClient _client;
 	private readonly ISessionStore _sessions;
 	private readonly IDeviceChangeMark _mark;
 
-	public DeviceChanges(IFellowshipClient client, ISessionStore sessions, IDeviceChangeMark mark)
+	public DeviceChanges(IDeviceChangesClient client, ISessionStore sessions, IDeviceChangeMark mark)
 	{
 		_client = client ?? throw new ArgumentNullException(nameof(client));
 		_sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));

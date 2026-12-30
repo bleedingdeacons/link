@@ -37,7 +37,8 @@ public sealed class Welcomes
 	/// <summary>How many cleared members the mark keeps; older ones are past <see cref="Fresh"/> anyway.</summary>
 	public const int Remembered = 50;
 
-	private readonly IFellowshipClient _client;
+	private readonly INewFellowsClient _joins;
+	private readonly IDirectoryClient _directory;
 	private readonly ISessionStore _sessions;
 	private readonly IWelcomeMark _mark;
 	private readonly TimeProvider _clock;
@@ -48,14 +49,15 @@ public sealed class Welcomes
 	/// </summary>
 	private readonly Dictionary<long, string> _names = [];
 
-	public Welcomes(IFellowshipClient client, ISessionStore sessions, IWelcomeMark mark)
-		: this(client, sessions, mark, TimeProvider.System)
+	public Welcomes(INewFellowsClient joins, IDirectoryClient directory, ISessionStore sessions, IWelcomeMark mark)
+		: this(joins, directory, sessions, mark, TimeProvider.System)
 	{
 	}
 
-	public Welcomes(IFellowshipClient client, ISessionStore sessions, IWelcomeMark mark, TimeProvider clock)
+	public Welcomes(INewFellowsClient joins, IDirectoryClient directory, ISessionStore sessions, IWelcomeMark mark, TimeProvider clock)
 	{
-		_client = client ?? throw new ArgumentNullException(nameof(client));
+		_joins = joins ?? throw new ArgumentNullException(nameof(joins));
+		_directory = directory ?? throw new ArgumentNullException(nameof(directory));
 		_sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
 		_mark = mark ?? throw new ArgumentNullException(nameof(mark));
 		_clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -73,7 +75,7 @@ public sealed class Welcomes
 			return (false, []);
 		}
 
-		var joined = await _client.FetchNewFellowsAsync(session.Token, cancellationToken).ConfigureAwait(false);
+		var joined = await _joins.FetchNewFellowsAsync(session.Token, cancellationToken).ConfigureAwait(false);
 		if (joined is null)
 		{
 			return (false, []);
@@ -85,7 +87,7 @@ public sealed class Welcomes
 
 		if (due.Any(fellow => !_names.ContainsKey(fellow.MemberId)))
 		{
-			var directory = await _client.FetchDirectoryAsync(session.Token, cancellationToken).ConfigureAwait(false);
+			var directory = await _directory.FetchDirectoryAsync(session.Token, cancellationToken).ConfigureAwait(false);
 
 			// The directory answers empty when it can't be reached. Saying nobody is
 			// due would take down cards that are still up.

@@ -33,9 +33,9 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributable
 {
 	private readonly IMessageService _messages;
-	private readonly IFellowshipClient _client;
+	private readonly IDirectoryClient _directory;
 	private readonly ISessionStore _sessions;
-	private readonly IMessageHistory _history;
+	private readonly IMessageReader _history;
 	private readonly IRecipientListing _listing;
 
 	/// <summary>The message being forwarded, until it has been quoted; then 0.</summary>
@@ -55,13 +55,13 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 
 	public ComposeViewModel(
 		IMessageService messages,
-		IFellowshipClient client,
+		IDirectoryClient directory,
 		ISessionStore sessions,
-		IMessageHistory history,
+		IMessageReader history,
 		IRecipientListing listing)
 	{
 		_messages = messages;
-		_client = client;
+		_directory = directory;
 		_sessions = sessions;
 		_history = history;
 		_listing = listing;
@@ -222,7 +222,7 @@ public sealed partial class ComposeViewModel : ObservableObject, IQueryAttributa
 			return;
 		}
 
-		var directory = await _client.FetchDirectoryAsync(session.Token).ConfigureAwait(true);
+		var directory = await _directory.FetchDirectoryAsync(session.Token).ConfigureAwait(true);
 
 		_all.Clear();
 

@@ -237,7 +237,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions);
+		var service = Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions);
 
 		var result = await service.SyncAsync();
 
@@ -347,7 +347,7 @@ public sealed class MessageServiceTests
 	public async Task SendingWithoutASessionIsRefusedWithoutACall()
 	{
 		var client = new FakeClient();
-		var service = new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
+		var service = Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
 
 		var result = await service.SendAsync(new SendRequest { Subject = "s", Body = "b" });
 
@@ -472,15 +472,21 @@ public sealed class MessageServiceTests
 	// says which registration is missing.
 
 	[Theory]
-	[InlineData("client")]
+	[InlineData("inbox")]
+	[InlineData("outbox")]
+	[InlineData("directory")]
 	[InlineData("history")]
+	[InlineData("names")]
 	[InlineData("keys")]
 	[InlineData("sessions")]
 	public void EveryDependencyIsRequiredByName(string missing)
 	{
 		var exception = Assert.Throws<ArgumentNullException>(() => new MessageService(
-			missing == "client" ? null! : new FakeClient(),
+			missing == "inbox" ? null! : new FakeClient(),
+			missing == "outbox" ? null! : new FakeClient(),
+			missing == "directory" ? null! : new FakeClient(),
 			missing == "history" ? null! : new FakeHistory(),
+			missing == "names" ? null! : new FakeHistory(),
 			missing == "keys" ? null! : Sealing.Store(Sealing.NewKeys()),
 			missing == "sessions" ? null! : new FakeSessions()));
 
@@ -488,7 +494,11 @@ public sealed class MessageServiceTests
 	}
 
 	private static MessageService Service(FakeClient client, FakeHistory history, DeviceKeys? keys) =>
-		new(client, history, Sealing.Store(keys), new FakeSessions());
+		Over(client, history, Sealing.Store(keys), new FakeSessions());
+
+	/// <summary>The one client and the one history, as each part the service takes.</summary>
+	private static MessageService Over(FakeClient client, FakeHistory history, IDeviceKeyStore keys, ISessionStore sessions) =>
+		new(client, client, client, history, history, keys, sessions);
 
 	/// <summary>One sealed envelope, as a page of the inbox.</summary>
 	private static InboxPage Page(Sealing.Sealed sealed_, int unread = 0) => new()
@@ -636,7 +646,7 @@ public sealed class MessageServiceTests
 	{
 		var client = new FakeClient { One = new InboxMessage { Gone = true } };
 		var history = new FakeHistory();
-		var service = new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
+		var service = Over(client, history, Sealing.Store(Sealing.NewKeys()), new FakeSessions { Session = null });
 
 		Assert.Null(await service.ReceivePushAsync(Sealing.Sealed.Pointer(500)));
 		Assert.Empty(client.AskedForOne);
@@ -769,7 +779,7 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions();
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(sealed_.Keys), sessions).SyncAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(sealed_.Keys), sessions).SyncAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 	}
@@ -789,7 +799,7 @@ public sealed class MessageServiceTests
 		var sessions = new FakeSessions();
 		var history = new FakeHistory();
 
-		await new MessageService(client, history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave P", sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -805,7 +815,7 @@ public sealed class MessageServiceTests
 			Names = new SenderNames(new Dictionary<long, string> { [8] = "Sue M" }, 1),
 		};
 
-		await new MessageService(new FakeClient(), history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(new FakeClient(), history, Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Empty(sessions.Session!.MemberName);
 		Assert.Equal("Sue M", history.Names.Names[8]);
@@ -817,7 +827,7 @@ public sealed class MessageServiceTests
 		var client = new FakeClient();
 		var sessions = new FakeSessions { Session = null };
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal(0, client.DirectoryFetches);
 	}
@@ -831,7 +841,7 @@ public sealed class MessageServiceTests
 		};
 		var sessions = new FakeSessions { Session = new DeviceSession { Token = "t", MemberId = 2, MemberName = "Dave" } };
 
-		await new MessageService(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
+		await Over(client, new FakeHistory(), Sealing.Store(Sealing.NewKeys()), sessions).LearnNamesAsync();
 
 		Assert.Equal("Dave", sessions.Session!.MemberName);
 	}
@@ -852,7 +862,7 @@ public sealed class MessageServiceTests
 	// a mocking framework would add a dependency and a second syntax to
 	// read for no more expressive power.
 
-	private sealed class FakeClient : IFellowshipClient
+	private sealed class FakeClient : IInboxClient, IOutboxClient, IDirectoryClient
 	{
 		public InboxPage Inbox { get; set; } = new() { Messages = [] };
 
@@ -931,32 +941,12 @@ public sealed class MessageServiceTests
 			return Task.FromResult(Receipts);
 		}
 
-		public Task<IReadOnlyList<DeviceChange>?> FetchDeviceChangesAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult<IReadOnlyList<DeviceChange>?>([]);
-
-		public Task<IReadOnlyList<NewFellow>?> FetchNewFellowsAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult<IReadOnlyList<NewFellow>?>([]);
-
 		public Task<SendResult> SendAsync(string token, SendRequest request, CancellationToken cancellationToken = default)
 		{
 			SendCalled = true;
 
 			return Task.FromResult(new SendResult { MessageId = 1, Recipients = 1 });
 		}
-
-		public Task<SignInStart?> StartSignInAsync(string provider, CancellationToken cancellationToken = default) =>
-			Task.FromResult<SignInStart?>(null);
-
-		public Task<EnrolmentResult> EnrolAsync(EnrolmentRequest request, CancellationToken cancellationToken = default) =>
-			Task.FromResult(EnrolmentResult.Failed("not used"));
-
-		// Sign-in surface, present to satisfy the interface. These tests are
-		// about what happens to messages once a handset is already enrolled.
-		public Task<bool> RequestPasswordLinkAsync(string email, CancellationToken cancellationToken = default) =>
-			Task.FromResult(false);
-
-		public Task<PasswordSetResult> SetPasswordAsync(string code, string password, CancellationToken cancellationToken = default) =>
-			Task.FromResult(PasswordSetResult.Failed("not used"));
 
 		public FellowshipDirectory Directory { get; set; } = FellowshipDirectory.Empty;
 
@@ -969,20 +959,9 @@ public sealed class MessageServiceTests
 			return Task.FromResult(Directory);
 		}
 
-		public Task<string> SessionProofAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult("id-token");
-
-		public Task<bool> UpdatePushTokenAsync(string token, string pushToken, CancellationToken cancellationToken = default) =>
-			Task.FromResult(true);
-
-		public Task<RotateKeyResult> RotateKeyAsync(string token, RotateKeyRequest request, DeviceKeys keys, CancellationToken cancellationToken = default) =>
-			Task.FromResult(RotateKeyResult.Ok());
-
-		public Task<bool> SignOutAsync(string token, CancellationToken cancellationToken = default) =>
-			Task.FromResult(true);
 	}
 
-	private sealed class FakeHistory : IMessageHistory
+	private sealed class FakeHistory : IMessageStore, ISenderNameStore
 	{
 		public List<LinkMessage> Held { get; } = [];
 
@@ -1065,26 +1044,8 @@ public sealed class MessageServiceTests
 			return Task.CompletedTask;
 		}
 
-		public Task DeleteAsync(long messageId, CancellationToken cancellationToken = default)
-		{
-			Held.RemoveAll(m => m.Id == messageId);
-			SentHeld.RemoveAll(m => m.Id == messageId);
-
-			return Task.CompletedTask;
-		}
-
 		public Task<IReadOnlyList<DeletedMessage>> DeletedAsync(CancellationToken cancellationToken = default) =>
 			Task.FromResult<IReadOnlyList<DeletedMessage>>([]);
-
-		public Task ClearAsync(CancellationToken cancellationToken = default)
-		{
-			PollFrom = Held.Count == 0 ? PollFrom : Math.Max(PollFrom, Held.Max(m => m.Id));
-			Held.Clear();
-
-			return Task.CompletedTask;
-		}
-
-		public long Owner { get; private set; }
 
 		public SenderNames Names { get; set; } = SenderNames.None;
 
@@ -1097,33 +1058,6 @@ public sealed class MessageServiceTests
 			return Task.CompletedTask;
 		}
 
-		public Task AdoptAsync(long memberId, CancellationToken cancellationToken = default)
-		{
-			if (Owner != memberId || memberId <= 0)
-			{
-				Held.Clear();
-				PollFrom = 0;
-			}
-
-			Owner = memberId;
-
-			return Task.CompletedTask;
-		}
-
-		public Task ResetAsync(CancellationToken cancellationToken = default)
-		{
-			Held.Clear();
-			PollFrom = 0;
-
-			return Task.CompletedTask;
-		}
-
-		// A sync never backs anything up or restores it.
-		public Task<HistorySnapshot?> SnapshotAsync(long memberId, CancellationToken cancellationToken = default) =>
-			Task.FromResult<HistorySnapshot?>(null);
-
-		public Task<HistoryMerge> MergeAsync(long memberId, HistorySnapshot incoming, CancellationToken cancellationToken = default) =>
-			Task.FromResult(new HistoryMerge(HistoryMergeOutcome.NotWritten));
 	}
 
 	private sealed class FakeSessions : ISessionStore

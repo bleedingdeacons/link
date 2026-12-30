@@ -3,6 +3,7 @@ using CommunityToolkit.Maui;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using TheBleedingDeacons.Intergroup.Link.Extensions;
 using TheBleedingDeacons.Intergroup.Link.Models;
 using TheBleedingDeacons.Intergroup.Link.Services;
 using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
@@ -159,11 +160,10 @@ public static class MauiProgram
 		// a second JsonMessageHistory over the same file, whose write lock
 		// is per-instance.
 		builder.Services.AddSingleton(LinkServices.Configuration);
-		builder.Services.AddSingleton(LinkServices.Client);
 		builder.Services.AddSingleton(LinkServices.Sessions);
 		builder.Services.AddSingleton(RemoveRetiredState());
 		builder.Services.AddSingleton(LinkServices.Keys);
-		builder.Services.AddSingleton(LinkServices.History);
+		builder.Services.AddFellowshipParts(LinkServices.Client, LinkServices.History);
 		builder.Services.AddSingleton(LinkServices.Messages);
 		builder.Services.AddSingleton(LinkServices.Push);
 		// Reads the notification permission for the settings indicator and

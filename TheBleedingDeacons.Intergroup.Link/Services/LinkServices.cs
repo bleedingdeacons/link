@@ -41,10 +41,10 @@ public static class LinkServices
 #pragma warning disable S1450 // See above: the lifetime is the point.
 	private static HttpClient? _http;
 #pragma warning restore S1450
-	private static IFellowshipClient? _client;
+	private static FirebaseFellowshipClient? _client;
 	private static ISessionStore? _sessions;
 	private static IDeviceKeyStore? _keys;
-	private static IMessageHistory? _history;
+	private static JsonMessageHistory? _history;
 	private static IMessageService? _messages;
 	private static IPushRegistrar? _push;
 
@@ -117,7 +117,7 @@ public static class LinkServices
 		}
 	}
 
-	public static IFellowshipClient Client
+	public static FirebaseFellowshipClient Client
 	{
 		get
 		{
@@ -171,7 +171,7 @@ public static class LinkServices
 		}
 	}
 
-	public static IMessageHistory History
+	public static JsonMessageHistory History
 	{
 		get
 		{
@@ -188,7 +188,7 @@ public static class LinkServices
 		{
 			lock (Gate)
 			{
-				return _messages ??= new MessageService(Client, History, Keys, Sessions);
+				return _messages ??= new MessageService(Client, Client, Client, History, History, Keys, Sessions);
 			}
 		}
 	}

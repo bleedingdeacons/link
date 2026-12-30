@@ -21,12 +21,13 @@ namespace TheBleedingDeacons.Intergroup.Link.Services;
 /// </summary>
 public sealed class DeviceAuthService
 {
-	private readonly IFellowshipClient _client;
+	private readonly IEnrolmentClient _client;
+	private readonly IPasswordClient _passwords;
 	private readonly IDeviceKeyStore _keys;
 	private readonly KeyGeneration _keyGeneration;
 	private readonly ISessionStore _sessions;
 	private readonly IPushRegistrar _push;
-	private readonly IMessageHistory _history;
+	private readonly IHistoryOwner _history;
 	private readonly IAppleSignIn _apple;
 	private readonly INativeGoogleSignIn _nativeGoogle;
 	private readonly FingerprintSignIn _fingerprint;
@@ -36,14 +37,15 @@ public sealed class DeviceAuthService
 		"Google sign-in isn't available on this phone. Please sign in with your password.";
 
 	public DeviceAuthService(
-		IFellowshipClient client,
+		IEnrolmentClient client,
+		IPasswordClient passwords,
 		IDeviceKeyStore keys,
 		KeyGeneration keyGeneration,
 		ISessionStore sessions,
 		IPushRegistrar push,
 		IAppleSignIn apple,
 		INativeGoogleSignIn nativeGoogle,
-		IMessageHistory history,
+		IHistoryOwner history,
 		FingerprintSignIn fingerprint,
 		MessageBackup? backup = null)
 	{
@@ -52,6 +54,7 @@ public sealed class DeviceAuthService
 		_apple = apple;
 		_nativeGoogle = nativeGoogle;
 		_client = client;
+		_passwords = passwords;
 		_keys = keys;
 		_keyGeneration = keyGeneration;
 		_sessions = sessions;
@@ -506,7 +509,7 @@ public sealed class DeviceAuthService
 	{
 		var address = (email ?? string.Empty).Trim();
 
-		var reached = await _client.RequestPasswordLinkAsync(address, cancellationToken).ConfigureAwait(false);
+		var reached = await _passwords.RequestPasswordLinkAsync(address, cancellationToken).ConfigureAwait(false);
 
 		// Only whether it arrived, because that is all there is to know.
 		if (reached)
@@ -533,7 +536,7 @@ public sealed class DeviceAuthService
 		string password,
 		CancellationToken cancellationToken = default)
 	{
-		var result = await _client.SetPasswordAsync((code ?? string.Empty).Trim(), password ?? string.Empty, cancellationToken)
+		var result = await _passwords.SetPasswordAsync((code ?? string.Empty).Trim(), password ?? string.Empty, cancellationToken)
 			.ConfigureAwait(false);
 
 		// Neither the code nor the password, either way.

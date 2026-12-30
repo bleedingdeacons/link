@@ -92,7 +92,7 @@ public sealed class MessageBackup
 		"This backup could not be saved to this phone. Nothing on this phone has changed.";
 
 	private readonly ISessionStore _sessions;
-	private readonly IMessageHistory _history;
+	private readonly IHistoryBackup _history;
 	private readonly IThemeChoice _theme;
 	private readonly IArrivalSound _sound;
 	private readonly IRecipientListing _listing;
@@ -104,7 +104,7 @@ public sealed class MessageBackup
 
 	public MessageBackup(
 		ISessionStore sessions,
-		IMessageHistory history,
+		IHistoryBackup history,
 		IThemeChoice theme,
 		IArrivalSound sound,
 		IRecipientListing listing,

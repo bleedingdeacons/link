@@ -1,7 +1,7 @@
 namespace TheBleedingDeacons.Intergroup.Link.Models;
 
 /// <summary>
-/// Everything a <see cref="Services.Interfaces.IMessageHistory"/> holds,
+/// Everything a <see cref="Services.JsonMessageHistory"/> holds,
 /// taken out of the store to go into a backup or come back from one.
 ///
 /// <para>The owner is not in here. The store answers only for the member it

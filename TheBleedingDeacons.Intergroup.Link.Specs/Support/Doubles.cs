@@ -16,7 +16,15 @@ namespace TheBleedingDeacons.Intergroup.Link.Specs.Support;
 /// what it was asked, so a feature can drive the handset through outcomes
 /// a real server would need a revoked device or a tunnel to produce.</para>
 /// </summary>
-public sealed class FakeFellowshipClient : IFellowshipClient
+public sealed class FakeFellowshipClient :
+	IEnrolmentClient,
+	IPasswordClient,
+	IInboxClient,
+	IOutboxClient,
+	IDirectoryClient,
+	IDeviceChangesClient,
+	INewFellowsClient,
+	ISessionProof
 {
 	/// <summary>
 	/// The messages Fellowship holds, in the clear, as it actually holds
