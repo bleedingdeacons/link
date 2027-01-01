@@ -657,6 +657,18 @@ public sealed class FirebaseFellowshipClientTests
 	}
 
 	[Fact]
+	public async Task AConnectionThatDropsDuringAPollIsTheNetwork()
+	{
+		_google.SignedIn();
+		_google.ThrowsFor = ":runQuery";
+		_google.Throws = new WebException("unexpected end of stream");
+
+		var page = await Client().FetchInboxAsync(RefreshToken, 0);
+
+		Assert.Equal(FellowshipFailure.Network, page.Failure);
+	}
+
+	[Fact]
 	public async Task AMessageIsNotGoneBecauseThePhoneIsOffline()
 	{
 		_google.SignedIn();

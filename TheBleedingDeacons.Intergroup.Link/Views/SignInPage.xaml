@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentPage AutomationId="SignInPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
              xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
@@ -87,17 +88,20 @@
 				                   IsVisible="{Binding Busy}"
 				                   HorizontalOptions="Center" />
 
-				<Label Text="{Binding Progress}"
+				<Label AutomationId="SignInProgress"
+				       Text="{Binding Progress}"
 				       IsVisible="{Binding HasProgress}"
 				       FontSize="{StaticResource SecondaryFontSize}"
 				       HorizontalTextAlignment="Center" />
 
-				<Label Text="{Binding Notice}"
+				<Label AutomationId="SignInNotice"
+				       Text="{Binding Notice}"
 				       IsVisible="{Binding HasNotice}"
 				       FontSize="{StaticResource SecondaryFontSize}"
 				       HorizontalTextAlignment="Center" />
 
-				<Label Text="{Binding Error}"
+				<Label AutomationId="SignInError"
+				       Text="{Binding Error}"
 				       IsVisible="{Binding HasError}"
 				       TextColor="{StaticResource Warning}"
 				       FontSize="{StaticResource SecondaryFontSize}"
@@ -108,10 +112,12 @@
 					the buttons below it: the next sign-in moves the old phone here.
 				-->
 				<VerticalStackLayout Spacing="4" IsVisible="{Binding HasHeldBackup}">
-					<Label Text="{Binding HeldBackup}"
+					<Label AutomationId="SignInHeldBackup"
+					       Text="{Binding HeldBackup}"
 					       FontSize="{StaticResource SecondaryFontSize}"
 					       HorizontalTextAlignment="Center" />
-					<Button Text="Don't restore it"
+					<Button AutomationId="SignInDropBackup"
+					        Text="Don't restore it"
 					        Style="{StaticResource Quiet}"
 					        Command="{Binding CancelRestoreCommand}" />
 				</VerticalStackLayout>
@@ -123,7 +129,8 @@
 				account, Google here and Apple below on an iPhone. See
 				DeviceAuthService.IsGoogleOffered.
 			-->
-			<Button Text="Continue with Google"
+			<Button AutomationId="SignInGoogle"
+			        Text="Continue with Google"
 			        HeightRequest="50"
 			        Command="{Binding SignInWithGoogleCommand}"
 			        IsVisible="{Binding CanOfferGoogle}" />
@@ -143,7 +150,8 @@
 				checks for it before external testing. See
 				AppleSignInButton.
 			-->
-			<views:AppleSignInButton HeightRequest="50"
+			<views:AppleSignInButton AutomationId="SignInApple"
+			                         HeightRequest="50"
 			                         Command="{Binding SignInWithAppleCommand}"
 			                         IsVisible="{Binding CanOfferApple}" />
 
@@ -161,17 +169,20 @@
 			       Margin="0,12,0,0"
 			       IsVisible="{Binding IsConfigured}" />
 
-			<Entry Placeholder="Email address"
+			<Entry AutomationId="SignInEmail"
+			       Placeholder="Email address"
 			       Keyboard="Email"
 			       Text="{Binding Email}"
 			       IsVisible="{Binding IsConfigured}" />
 
-			<Entry Placeholder="Password"
+			<Entry AutomationId="SignInPassword"
+			       Placeholder="Password"
 			       IsPassword="True"
 			       Text="{Binding Password}"
 			       IsVisible="{Binding IsConfigured}" />
 
-			<Button Text="Sign in"
+			<Button AutomationId="SignInSubmit"
+			        Text="Sign in"
 			        HeightRequest="50"
 			        Command="{Binding SignInWithPasswordCommand}"
 			        IsVisible="{Binding IsConfigured}" />
@@ -184,7 +195,8 @@
 				the button fell back to the filled primary and sat in the
 				column looking exactly as important as "Sign in".
 			-->
-			<Button Text="Set or reset a password"
+			<Button AutomationId="SignInSettingPassword"
+			        Text="Set or reset a password"
 			        Style="{StaticResource Quiet}"
 			        Command="{Binding ToggleSettingPasswordCommand}"
 			        IsVisible="{Binding IsConfigured}" />
@@ -201,14 +213,17 @@
 				       Opacity="0.7"
 				       Text="Enter your email address above, then ask for a code. It arrives by email and lasts an hour." />
 
-				<Button Text="Email me a code"
+				<Button AutomationId="SignInEmailCode"
+				        Text="Email me a code"
 				        HeightRequest="50"
 				        Command="{Binding RequestPasswordLinkCommand}" />
 
-				<Entry Placeholder="Code from the email"
+				<Entry AutomationId="SignInResetCode"
+				       Placeholder="Code from the email"
 				       Text="{Binding ResetCode}" />
 
-				<Entry Placeholder="New password"
+				<Entry AutomationId="SignInNewPassword"
+				       Placeholder="New password"
 				       IsPassword="True"
 				       Text="{Binding NewPassword}" />
 
@@ -216,7 +231,8 @@
 				       Opacity="0.6"
 				       Text="At least 14 characters. A few random words make a strong password that is easy to remember." />
 
-				<Button Text="Set password"
+				<Button AutomationId="SignInSetPassword"
+				        Text="Set password"
 				        HeightRequest="50"
 				        Command="{Binding SetPasswordCommand}" />
 
@@ -227,22 +243,26 @@
 				in Settings, because taking the old phone's place needs the sign-in
 				itself. See MessageBackup.
 			-->
-			<Button Text="Moving phones? Restore from a backup"
+			<Button AutomationId="SignInRestore"
+			        Text="Moving phones? Restore from a backup"
 			        Style="{StaticResource Quiet}"
 			        Command="{Binding StartRestoreCommand}"
 			        IsVisible="{Binding CanOfferRestore}" />
 
 			<VerticalStackLayout Spacing="12" IsVisible="{Binding OpeningBackup}">
 
-				<Entry Placeholder="The backup's passphrase"
+				<Entry AutomationId="SignInBackupPassphrase"
+				       Placeholder="The backup's passphrase"
 				       IsPassword="True"
 				       Text="{Binding BackupPassphrase}" />
 
-				<Button Text="Open this backup"
+				<Button AutomationId="SignInOpenBackup"
+				        Text="Open this backup"
 				        HeightRequest="50"
 				        Command="{Binding OpenBackupCommand}" />
 
-				<Button Text="Cancel"
+				<Button AutomationId="SignInCancelRestore"
+				        Text="Cancel"
 				        Style="{StaticResource Quiet}"
 				        Command="{Binding CancelRestoreCommand}" />
 
@@ -256,14 +276,16 @@
 				smallest, and only lightly faded: the member has to read it
 				out to somebody.
 			-->
-			<Label Text="{Binding Build}"
+			<Label AutomationId="SignInBuild"
+			       Text="{Binding Build}"
 			       Margin="0,24,0,0"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"
 			       HorizontalTextAlignment="Center"
 			       HorizontalOptions="Center" />
 
-			<Label Text="{Binding Server}"
+			<Label AutomationId="SignInServer"
+			       Text="{Binding Server}"
 			       IsVisible="{Binding IsConfigured}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"

@@ -153,6 +153,10 @@ public static class MauiProgram
 			BuildInfo.Framework,
 			LinkServices.Configuration.IsConfigured ? LinkServices.Configuration.BaseUrl : "(not configured)");
 
+#if ANDROID
+		_ = SecurityProvider.ReportAsync();
+#endif
+
 		// The singletons come from LinkServices rather than being
 		// constructed here, and that is the whole point of it: the Android
 		// push service runs with no MAUI host and needs the *same* graph.

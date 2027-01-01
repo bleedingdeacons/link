@@ -48,6 +48,9 @@ public sealed class MessageService : IMessageService
 	/// <summary>How long what the directory said about senders is trusted before asking again.</summary>
 	private const long SenderNamesLifetimeSeconds = 24 * 60 * 60;
 
+	/// <inheritdoc />
+	public bool KeyFaulted { get; private set; }
+
 	private readonly IInboxClient _inbox;
 	private readonly IOutboxClient _outbox;
 	private readonly IDirectoryClient _directory;
@@ -222,7 +225,8 @@ public sealed class MessageService : IMessageService
 
 		// Said out loud even when nothing arrived, because a screen that
 		// only ever hears about faults can never stop showing one.
-		WeakReferenceMessenger.Default.Send(new KeyFaultChanged(unopened > 0));
+		KeyFaulted = unopened > 0;
+		WeakReferenceMessenger.Default.Send(new KeyFaultChanged(KeyFaulted));
 
 		await ReportReceiptsAsync(session.Token, cancellationToken).ConfigureAwait(false);
 

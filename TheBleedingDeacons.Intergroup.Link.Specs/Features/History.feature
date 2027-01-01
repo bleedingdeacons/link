@@ -48,9 +48,11 @@ Feature: This phone's own copy of the messages
     A poll asks for everything above where the last one got to, so a store that
     merely deleted its file went back to asking from zero and the server
     refilled it within seconds — in front of a member who had just been
-    told it was cleared. What stays behind is a single number inside the
-    same encrypted envelope: no message, no subject, no sender.
-    Until Link is uninstalled, which takes that number with it: a
+    told it was cleared. What stays behind is numbers inside the same
+    encrypted envelope: how far it had got, and the ids of the last few
+    minutes' messages, which a poll asks for again in case others arrived
+    late. No message, no subject, no sender.
+    Until Link is uninstalled, which takes those numbers with it: a
     reinstall fetches back everything the intergroup still holds, and
     the confirmation says so.
 
@@ -60,6 +62,29 @@ Feature: This phone's own copy of the messages
       And the handset syncs
       Then the server was asked for everything above 13
       And nothing is held
+
+    Scenario: Looking back for late arrivals does not fetch back what was cleared
+      Given a poll looks back for late arrivals
+      And messages 12 and 13 are held
+      When the history is cleared
+      And the handset syncs
+      Then nothing is held
+
+    Scenario: A message that arrives late is not mistaken for one that was cleared
+      Given a poll looks back for late arrivals
+      And messages 12 and 13 are held
+      When the history is cleared
+      And message 11 is waiting on the server
+      And the handset syncs
+      Then the messages read 11
+
+    Scenario: A message deleted before a clear stays gone
+      Given a poll looks back for late arrivals
+      And messages 12 and 13 are held
+      When message 13 is deleted
+      And the history is cleared
+      And the handset syncs
+      Then nothing is held
 
     Scenario: A message pushed after a clear does not move the poll past what it missed
       Given messages 12 and 13 are held

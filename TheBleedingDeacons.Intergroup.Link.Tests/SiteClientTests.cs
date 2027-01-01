@@ -89,6 +89,15 @@ public sealed class SiteClientTests
 		Assert.Empty(directory.Members);
 	}
 
+	/// <summary>Android's own exception for this, which used to close Link from the compose page.</summary>
+	[Fact]
+	public async Task AConnectionThatDropsIsAnEmptyDirectoryRatherThanAnException()
+	{
+		var directory = await Client(new Stub(new WebException("unexpected end of stream"))).FetchDirectoryAsync("t");
+
+		Assert.Empty(directory.Members);
+	}
+
 	[Fact]
 	public async Task NoNetworkIsAnEmptyDirectoryRatherThanAnException()
 	{

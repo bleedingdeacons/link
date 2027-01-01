@@ -129,9 +129,10 @@ public sealed class HistoryRecoveryTests : IDisposable
 		// the next poll fetches everything straight back. What the test
 		// was protecting is unchanged and is what it now checks: somebody
 		// holding the key, which is the strongest position anyone can be
-		// in, still recovers nothing.
+		// in, still recovers nothing. The message is long, so that any of it
+		// left behind would show in the size.
 		var history = New();
-		await history.SaveAsync([Message(1, "Held")]);
+		await history.SaveAsync([Message(1, new string('x', 1000))]);
 
 		Assert.True(File.Exists(_path));
 
@@ -143,7 +144,7 @@ public sealed class HistoryRecoveryTests : IDisposable
 
 		var raw = await File.ReadAllBytesAsync(_path);
 
-		Assert.True(raw.Length < 120, $"A cleared file should hold a number and nothing else; it is {raw.Length} bytes.");
+		Assert.True(raw.Length < 150, $"A cleared file should hold numbers and nothing else; it is {raw.Length} bytes.");
 	}
 
 	[Fact]

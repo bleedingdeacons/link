@@ -44,11 +44,11 @@ internal sealed record HeldHistory(Dictionary<long, LinkMessage> Messages, long 
 	public Dictionary<long, SentMessage> Sent { get; init; } = [];
 
 	/// <summary>
-	/// Messages deleted one at a time, as the id each answered. Empty
-	/// on every HeldHistory built without saying otherwise, for the same
-	/// reason as <see cref="Sent"/>: a clear's mark already covers
-	/// them, and an adoption must not carry them over. A reset carries
-	/// them on purpose — see <see cref="SignedOut"/>.
+	/// Messages deleted one at a time, and the newest of those a clear
+	/// removed, as the id each answered. Empty on every HeldHistory built
+	/// without saying otherwise, because an adoption must not carry them
+	/// over. A clear and a reset carry them on purpose — see
+	/// <see cref="Cleared"/> and <see cref="SignedOut"/>.
 	/// </summary>
 	public Dictionary<long, long> Deleted { get; init; } = [];
 
@@ -218,25 +218,38 @@ internal sealed record HeldHistory(Dictionary<long, LinkMessage> Messages, long 
 	}
 
 	/// <summary>
-	/// Nothing held, and a mark for how far it had got.
+	/// Nothing held, a mark for how far it had got, and the ids just below the mark.
 	///
 	/// <para>A poll asks for everything above where the last one got to, so
 	/// forgetting that too sent the next poll back to zero and the server
 	/// refilled the inbox seconds later, in front of a member who had just
 	/// been told it was cleared.</para>
+	///
+	/// <para><b>The mark alone is not enough.</b> A poll also looks a little way
+	/// below it, for messages that arrive late: see
+	/// <see cref="FirebaseInbox.LateArrivalOverlap"/>. So whatever was removed from
+	/// there is remembered as deleted. Refusing everything below the mark instead
+	/// would hide the late arrivals, which this member has never seen.</para>
 	/// </summary>
 	public HeldHistory Cleared()
 	{
 		var highest = Messages.Count == 0 ? 0 : Messages.Keys.Max();
 
-		// Deleted ids too. Their records go with the clear, and a
-		// deleted message can sit above everything held — one that
+		// Deleted ids too. Most of their records go with the clear, and
+		// a deleted message can sit above everything held — one that
 		// came by push and was deleted before any poll collected it.
 		var deleted = Deleted.Count == 0 ? 0 : Deleted.Keys.Max();
 
 		// Never walk the mark backwards: clearing an inbox that is
 		// already empty must not un-clear the one cleared before it.
 		var mark = Math.Max(Math.Max(highest, deleted), ClearedUpTo);
+
+		var lookedAtAgain = mark - FirebaseInbox.LateArrivalOverlap;
+		var gone = Deleted.Where(d => d.Key > lookedAtAgain)
+			.Concat(Messages.Values.Where(m => m.Id > lookedAtAgain)
+				.Select(m => KeyValuePair.Create(m.Id, m.ReplyToId)))
+			.DistinctBy(d => d.Key)
+			.ToDictionary();
 
 		// Sent copies get a mark of their own, for a backup made before
 		// this clear to be held to. Not folded into the one above: that
@@ -255,6 +268,7 @@ internal sealed record HeldHistory(Dictionary<long, LinkMessage> Messages, long 
 			SenderNamesFetchedAt = SenderNamesFetchedAt,
 			PolledUpTo = PolledUpTo,
 			SentClearedUpTo = Math.Max(sent, SentClearedUpTo),
+			Deleted = gone,
 		};
 	}
 

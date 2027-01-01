@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentPage AutomationId="MessagesPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
              xmlns:models="clr-namespace:TheBleedingDeacons.Intergroup.Link.Models;assembly=TheBleedingDeacons.Intergroup.Link.Core"
@@ -76,7 +77,8 @@
 				hit exactly that, a control that responds to a tap and draws
 				nothing.
 			-->
-			<Button x:Name="MoreButton"
+			<Button AutomationId="MessagesMore"
+			        x:Name="MoreButton"
 			        Grid.Column="1"
 			        Text="&#x22EE;"
 			        FontSize="24"
@@ -100,7 +102,8 @@
 				one that can't wait: that phone receives their messages from now
 				on. It stays until the member answers it. See DeviceChanges.
 			-->
-			<Border Margin="12,0,12,6"
+			<Border AutomationId="MessagesDeviceWarning"
+			        Margin="12,0,12,6"
 			        IsVisible="{Binding HasDeviceWarning}"
 			        BackgroundColor="{StaticResource Warning}"
 			        Padding="14"
@@ -109,15 +112,18 @@
 					<RoundRectangle CornerRadius="14" />
 				</Border.StrokeShape>
 				<VerticalStackLayout Spacing="10">
-					<Label TextColor="White"
+					<Label AutomationId="MessagesDeviceWarningText"
+					       TextColor="White"
 					       FontSize="{StaticResource SecondaryFontSize}"
 					       Text="{Binding DeviceWarning}" />
 					<HorizontalStackLayout Spacing="10">
-						<Button Text="See devices"
+						<Button AutomationId="MessagesSeeDevices"
+						        Text="See devices"
 						        BackgroundColor="White"
 						        TextColor="{StaticResource Warning}"
 						        Clicked="OnSeeDevicesClicked" />
-						<Button Text="That was me"
+						<Button AutomationId="MessagesThatWasMe"
+						        Text="That was me"
 						        BackgroundColor="White"
 						        TextColor="{StaticResource Warning}"
 						        Command="{Binding ThatWasMeCommand}" />
@@ -146,20 +152,23 @@
 						           BackgroundColor="Transparent">
 							<SwipeView.LeftItems>
 								<SwipeItems Mode="Execute" SwipeBehaviorOnInvoked="Close">
-									<SwipeItem Text="Clear"
+									<SwipeItem AutomationId="MessagesWelcomeClearLeft"
+									           Text="Clear"
 									           BackgroundColor="Transparent"
 									           Invoked="OnWelcomeSwiped" />
 								</SwipeItems>
 							</SwipeView.LeftItems>
 							<SwipeView.RightItems>
 								<SwipeItems Mode="Execute" SwipeBehaviorOnInvoked="Close">
-									<SwipeItem Text="Clear"
+									<SwipeItem AutomationId="MessagesWelcomeClearRight"
+									           Text="Clear"
 									           BackgroundColor="Transparent"
 									           Invoked="OnWelcomeSwiped" />
 								</SwipeItems>
 							</SwipeView.RightItems>
 
-							<Border BackgroundColor="{DynamicResource Primary}"
+							<Border AutomationId="MessagesWelcome"
+							        BackgroundColor="{DynamicResource Primary}"
 							        Padding="14"
 							        StrokeThickness="0"
 							        SemanticProperties.Description="{Binding Text}"
@@ -172,7 +181,8 @@
 									                      Tapped="OnWelcomeDoubleTapped" />
 								</Border.GestureRecognizers>
 								<VerticalStackLayout Spacing="4">
-									<Label TextColor="{DynamicResource OnPrimary}"
+									<Label AutomationId="MessagesWelcomeText"
+									       TextColor="{DynamicResource OnPrimary}"
 									       FontAttributes="Bold"
 									       FontSize="{StaticResource SecondaryFontSize}"
 									       Text="{Binding Text}" />
@@ -196,7 +206,8 @@
 				same kind of thing: the one item on the screen that wants
 				something doing.
 			-->
-			<Border Margin="12,0,12,6"
+			<Border AutomationId="MessagesKeyFault"
+			        Margin="12,0,12,6"
 			        IsVisible="{Binding KeyFault}"
 			        BackgroundColor="{StaticResource Warning}"
 			        Padding="14"
@@ -215,7 +226,8 @@
 				thing: something the member has to act on, and the messages
 				behind it are the last they will receive until they do.
 			-->
-			<Border Margin="12,0,12,6"
+			<Border AutomationId="MessagesSignedOut"
+			        Margin="12,0,12,6"
 			        IsVisible="{Binding SignedOut}"
 			        BackgroundColor="{StaticResource Warning}"
 			        Padding="14"
@@ -223,14 +235,16 @@
 				<Border.StrokeShape>
 					<RoundRectangle CornerRadius="14" />
 				</Border.StrokeShape>
-				<Label TextColor="White"
+				<Label AutomationId="MessagesSignedOutReason"
+				       TextColor="White"
 				       FontSize="{StaticResource SecondaryFontSize}"
 				       Text="{Binding SignedOutReason}" />
 			</Border>
 
 		</VerticalStackLayout>
 
-		<Label Grid.Row="2"
+		<Label AutomationId="MessagesOffline"
+		       Grid.Row="2"
 		       IsVisible="{Binding Offline}"
 		       FontSize="{StaticResource FootnoteFontSize}"
 		       Opacity="0.6"
@@ -249,12 +263,14 @@
 			check made each time the list is shown does not drop a spinner
 			down a list that cannot be pulled.
 		-->
-		<RefreshView Grid.Row="3"
+		<RefreshView AutomationId="MessagesRefresh"
+		             Grid.Row="3"
 		             IsRefreshEnabled="{Binding CanPull}"
 		             IsRefreshing="{Binding PullSpinning, Mode=OneWay}"
 		             Command="{Binding RefreshCommand}">
 
-			<CollectionView ItemsSource="{Binding Conversations}"
+			<CollectionView AutomationId="MessagesList"
+			                ItemsSource="{Binding Conversations}"
 			                SelectionMode="None">
 
 				<!--
@@ -278,7 +294,8 @@
 					                     HorizontalOptions="Center"
 					                     Spacing="10"
 					                     Padding="32">
-						<Label Text="No messages"
+						<Label AutomationId="MessagesEmpty"
+						       Text="No messages"
 						       FontSize="{StaticResource DisplayFontSize}"
 						       HorizontalOptions="Center"
 						       Opacity="0.55" />
@@ -371,7 +388,8 @@
 								what ticks it, so a tap on the box itself cannot
 								tick it twice and cancel itself out.
 							-->
-							<CheckBox Grid.Column="0"
+							<CheckBox AutomationId="MessagesChecked"
+							          Grid.Column="0"
 							          VerticalOptions="Center"
 							          InputTransparent="True"
 							          IsChecked="{Binding IsChecked, Mode=OneWay}"
@@ -402,7 +420,8 @@
 							</BoxView>
 
 							<!-- Android: the letter avatar, Material's list leading. -->
-							<Border Grid.Column="1"
+							<Border AutomationId="MessagesAvatar"
+							        Grid.Column="1"
 							        IsVisible="{OnPlatform Default=True, iOS=False}"
 							        WidthRequest="40"
 							        HeightRequest="40"
@@ -413,7 +432,8 @@
 								<Border.StrokeShape>
 									<RoundRectangle CornerRadius="20" />
 								</Border.StrokeShape>
-								<Label Text="{Binding Conversation.Initial}"
+								<Label AutomationId="MessagesInitial"
+								       Text="{Binding Conversation.Initial}"
 								       TextColor="{DynamicResource OnFab}"
 								       FontSize="{StaticResource BodyFontSize}"
 								       FontAttributes="Bold"
@@ -425,7 +445,8 @@
 
 								<!-- Who, and how many replies; the time on the right. -->
 								<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-									<Label Grid.Column="0"
+									<Label AutomationId="MessagesSummary"
+									       Grid.Column="0"
 									       Text="{Binding Conversation.Summary}"
 									       FontSize="{StaticResource BodyFontSize}"
 									       LineBreakMode="TailTruncation">
@@ -436,7 +457,8 @@
 										</Label.Triggers>
 									</Label>
 
-									<Label Grid.Column="1"
+									<Label AutomationId="MessagesTime"
+									       Grid.Column="1"
 									       FontSize="{StaticResource FootnoteFontSize}"
 									       TextColor="{DynamicResource TextSecondary}"
 									       VerticalOptions="Center"
@@ -450,7 +472,8 @@
 								</Grid>
 
 								<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-									<Label Grid.Column="0"
+									<Label AutomationId="MessagesSubject"
+									       Grid.Column="0"
 									       Text="{Binding Conversation.Root.Subject}"
 									       FontSize="{StaticResource SecondaryFontSize}"
 									       LineBreakMode="TailTruncation" />
@@ -465,7 +488,8 @@
 									the list is for choosing what to open, and the
 									conversation page has all of it.
 								-->
-								<Label Text="{Binding Conversation.Latest.Body}"
+								<Label AutomationId="MessagesPreview"
+								       Text="{Binding Conversation.Latest.Body}"
 								       FontSize="{StaticResource SecondaryFontSize}"
 								       TextColor="{DynamicResource TextSecondary}"
 								       MaxLines="1"
@@ -514,7 +538,8 @@
 			ink, as Material draws its own. The corner follows suit - a
 			circle on iPhone, Material's rounded square on Android.
 		-->
-		<Border x:Name="ComposeButton"
+		<Border AutomationId="MessagesCompose"
+		        x:Name="ComposeButton"
 		        IsVisible="{Binding Browsing}"
 		        HorizontalOptions="End"
 		        VerticalOptions="End"
@@ -559,7 +584,8 @@
 			something away rather than sending something on. The icon is the
 			Material "delete" bin, as a Path for the reasons given above.
 		-->
-		<Border x:Name="DeleteButton"
+		<Border AutomationId="MessagesDelete"
+		        x:Name="DeleteButton"
 		        IsVisible="{Binding Selecting}"
 		        HorizontalOptions="End"
 		        VerticalOptions="End"
@@ -607,7 +633,8 @@
 			message strips their dark corners - and left alone it would
 			black out the whole page behind the menu.
 		-->
-		<BoxView x:Name="MenuScrim"
+		<BoxView AutomationId="MessagesMenuScrim"
+		         x:Name="MenuScrim"
 		         IsVisible="False"
 		         Color="Transparent"
 		         BackgroundColor="Transparent">
@@ -638,7 +665,7 @@
 			</Border.Shadow>
 
 			<VerticalStackLayout>
-				<Grid Padding="16,12" SemanticProperties.Description="Settings">
+				<Grid AutomationId="MessagesMenuSettings" Padding="16,12" SemanticProperties.Description="Settings">
 					<Grid.GestureRecognizers>
 						<TapGestureRecognizer Tapped="OnSettingsTapped" />
 					</Grid.GestureRecognizers>

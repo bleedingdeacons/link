@@ -397,6 +397,19 @@ public sealed class JsonMessageHistoryTests : IDisposable
 	}
 
 	[Fact]
+	public async Task AClearRemembersOnlyTheIdsAPollWillAskForAgain()
+	{
+		using var history = New();
+		const long Newest = 1_800_000_000_000 * 1024L;
+		const long Edge = Newest - FirebaseInbox.LateArrivalOverlap;
+
+		await history.SaveAsync([Message(Edge, "Old"), Message(Edge + 1, "Recent"), Message(Newest, "Newest")]);
+		await history.ClearAsync();
+
+		Assert.Equal([Newest, Edge + 1], (await history.DeletedAsync()).Select(d => d.Id));
+	}
+
+	[Fact]
 	public async Task AnotherMemberAfterSigningOutStartsFromTheBeginning()
 	{
 		using var history = New();

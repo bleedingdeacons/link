@@ -143,10 +143,21 @@ public static class LinkServices
 				// implicit choice cannot be passed.
 #if ANDROID
 				HttpMessageHandler handler = new Xamarin.Android.Net.AndroidMessageHandler();
+
+				// Android 7 to 11 only: nothing goes out until Google's newer
+				// TLS code is in place, or can't be. See SecurityProvider.
+				if (SecurityProvider.IsNeeded)
+				{
+					handler = new WaitForHandler(SecurityProvider.Ready, SecurityProvider.WaitLimit, handler);
+				}
 #elif IOS || MACCATALYST
 				HttpMessageHandler handler = new NSUrlSessionHandler();
 #else
 				HttpMessageHandler handler = new HttpClientHandler();
+#endif
+
+#if LINK_UITESTS
+				handler = new StandInHandler(handler);
 #endif
 
 				// Every request now says which app, which head, who to
@@ -160,7 +171,11 @@ public static class LinkServices
 					_http,
 					new FirebaseConfiguration
 					{
+#if LINK_UITESTS
+						ApiKeySource = static () => UiTestSettings.ApiKey,
+#else
 						ApiKeySource = FirebaseApiKey.Read,
+#endif
 						ClientHeadersSource = FirebaseClientHeaders.Read,
 					},
 					Configuration,
@@ -195,6 +210,9 @@ public static class LinkServices
 
 	private static FellowshipConfiguration ReadConfiguration()
 	{
+#if LINK_UITESTS
+		return new FellowshipConfiguration { BaseUrl = UiTestSettings.BaseUrl };
+#else
 		try
 		{
 			using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("appsettings.json");
@@ -223,6 +241,7 @@ public static class LinkServices
 
 			return new FellowshipConfiguration();
 		}
+#endif
 	}
 
 	/// <summary>

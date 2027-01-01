@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentPage AutomationId="ConversationPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
              xmlns:views="clr-namespace:TheBleedingDeacons.Intergroup.Link.Views"
@@ -35,7 +36,8 @@
 		       Opacity="0.7"
 		       Text="This conversation is no longer on this phone. It may have been cleared from history, or removed by the intergroup after its retention period." />
 
-		<CollectionView ItemsSource="{Binding Items}"
+		<CollectionView AutomationId="ConversationMessages"
+		                ItemsSource="{Binding Items}"
 		                IsVisible="{Binding Found}"
 		                SelectionMode="None">
 
@@ -55,12 +57,14 @@
 					-->
 					<VerticalStackLayout Padding="20,16,20,4" Spacing="14">
 
-						<Label Text="{Binding Subject}"
+						<Label AutomationId="ConversationSubject"
+						       Text="{Binding Subject}"
 						       FontSize="{StaticResource HeadlineFontSize}"
 						       FontAttributes="Bold"
 						       IsVisible="{Binding IsRoot}" />
 
-						<Label Text="{Binding Subject}"
+						<Label AutomationId="ConversationReplySubject"
+						       Text="{Binding Subject}"
 						       FontSize="{StaticResource SubheadFontSize}"
 						       FontAttributes="Bold"
 						       IsVisible="{Binding IsReply}" />
@@ -71,8 +75,8 @@
 							with it.
 						-->
 						<VerticalStackLayout Spacing="2">
-							<Label Text="{Binding Entry.Counterpart}" FontSize="{StaticResource SecondaryFontSize}" />
-							<Label Text="{Binding Sent}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
+							<Label AutomationId="ConversationCounterpart" Text="{Binding Entry.Counterpart}" FontSize="{StaticResource SecondaryFontSize}" />
+							<Label AutomationId="ConversationSent" Text="{Binding Sent}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
 
 							<!--
 								On a sent message, the ticks and the same thing in
@@ -83,7 +87,7 @@
 							                       Margin="0,4,0,0"
 							                       IsVisible="{Binding Entry.IsSent}">
 								<views:ReceiptTicks State="{Binding Entry.Receipt}" VerticalOptions="Center" />
-								<Label Text="{Binding Entry.ReceiptSummary}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.75" VerticalOptions="Center" />
+								<Label AutomationId="ConversationReceipt" Text="{Binding Entry.ReceiptSummary}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.75" VerticalOptions="Center" />
 							</HorizontalStackLayout>
 
 							<!--
@@ -92,7 +96,8 @@
 								"have I already written back?" is the question
 								somebody opening an old message is usually asking.
 							-->
-							<Label Text="{Binding Replied}"
+							<Label AutomationId="ConversationReplied"
+							       Text="{Binding Replied}"
 							       IsVisible="{Binding HasReplied}"
 							       FontSize="{StaticResource FootnoteFontSize}"
 							       Opacity="0.75"
@@ -112,7 +117,8 @@
 							Editor made read-only, which can be selected but
 							looks like a field somebody is meant to type in.
 						-->
-						<Label Text="{Binding Entry.Body}"
+						<Label AutomationId="ConversationBody"
+						       Text="{Binding Entry.Body}"
 						       FontSize="{StaticResource BodyFontSize}"
 						       LineHeight="1.35" />
 
@@ -132,13 +138,16 @@
 							nothing is unsent.
 						-->
 						<Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" Margin="0,4,0,0">
-							<Button Grid.Column="0"
+							<Button AutomationId="ConversationReply"
+							        Grid.Column="0"
 							        Text="Reply"
 							        Clicked="OnReplyClicked" />
-							<Button Grid.Column="1"
+							<Button AutomationId="ConversationForward"
+							        Grid.Column="1"
 							        Text="Forward"
 							        Clicked="OnForwardClicked" />
-							<Button Grid.Column="2"
+							<Button AutomationId="ConversationDelete"
+							        Grid.Column="2"
 							        Text="Delete"
 							        BackgroundColor="{StaticResource Warning}"
 							        TextColor="White"

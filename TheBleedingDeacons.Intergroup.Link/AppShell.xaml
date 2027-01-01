@@ -23,11 +23,13 @@
 		no route needs hiding. Which one is showing is decided by
 		AppShell.RefreshAsync.
 	-->
-	<ShellContent Route="signin"
+	<ShellContent AutomationId="ShellSignIn"
+	              Route="signin"
 	              ContentTemplate="{DataTemplate views:SignInPage}"
 	              Shell.NavBarIsVisible="False" />
 
-	<ShellContent Route="messages"
+	<ShellContent AutomationId="ShellMessages"
+	              Route="messages"
 	              ContentTemplate="{DataTemplate views:MessagesPage}"
 	              Shell.NavBarIsVisible="False" />
 
@@ -36,7 +38,8 @@
 		Top-level rather than pushed over the message list, so back cannot
 		uncover the list behind it. See FingerprintSignIn.
 	-->
-	<ShellContent Route="unlock"
+	<ShellContent AutomationId="ShellUnlock"
+	              Route="unlock"
 	              ContentTemplate="{DataTemplate views:UnlockPage}"
 	              Shell.NavBarIsVisible="False" />
 

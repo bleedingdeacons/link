@@ -156,9 +156,10 @@ public sealed class JsonMessageHistory :
 	/// point. A poll asks for everything above where the last one got to, so
 	/// deleting the file sent the next poll back to zero and the server
 	/// refilled the inbox seconds later, in front of a member who had just
-	/// been told it was cleared. What stays behind is a single number
-	/// inside the same encrypted envelope: no message, no subject, no
-	/// sender, and nothing readable off the flash.</para>
+	/// been told it was cleared. What stays behind is numbers, inside the
+	/// same encrypted envelope: the mark, and the ids of the last few
+	/// minutes' messages below it, which a poll asks for again. No message,
+	/// no subject, no sender, and nothing readable off the flash.</para>
 	/// </summary>
 	public Task ClearAsync(CancellationToken cancellationToken = default) =>
 		ChangeAsync(held => held.Cleared(), cancellationToken);

@@ -201,6 +201,22 @@ public sealed class MessageServiceTests
 		Assert.Equal(1, client.KeyFaultsReported);
 	}
 
+	/// <summary>Settings is not made until it is first opened, so it can't have heard the announcement.</summary>
+	[Fact]
+	public async Task AKeyFaultCanStillBeAskedAboutAfterItWasAnnounced()
+	{
+		var client = new FakeClient { Inbox = Page(Sealing.Seal()) };
+		var service = Service(client, new FakeHistory(), Sealing.NewKeys());
+
+		Assert.False(service.KeyFaulted);
+		await service.SyncAsync();
+		Assert.True(service.KeyFaulted);
+
+		client.Inbox = new InboxPage();
+		await service.SyncAsync();
+		Assert.False(service.KeyFaulted);
+	}
+
 	[Fact]
 	public async Task AHandsetWithNoKeyAtAllReportsTheSameFault()
 	{
