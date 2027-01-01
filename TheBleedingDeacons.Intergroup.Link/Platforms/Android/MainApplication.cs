@@ -3,8 +3,8 @@ using Android.Runtime;
 
 namespace TheBleedingDeacons.Intergroup.Link;
 
-#if LINK_UITESTS
-// The UI tests' stand-in is plain HTTP, on the phone's own loopback.
+#if LINK_UITESTS || LINK_LOCAL
+// The UI tests' stand-in and the local site are plain HTTP, and on this PC.
 [Application(UsesCleartextTraffic = true)]
 #else
 [Application]

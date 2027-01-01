@@ -24,6 +24,9 @@ public partial class SignInPage : ContentPage
 		base.OnAppearing();
 		_viewModel.PropertyChanged += OnViewModelChanged;
 		_viewModel.ShowWhySigningIn();
+#if LINK_LOCAL
+		_ = _viewModel.SignInToLocalSiteAsync();
+#endif
 	}
 
 	protected override void OnDisappearing()
