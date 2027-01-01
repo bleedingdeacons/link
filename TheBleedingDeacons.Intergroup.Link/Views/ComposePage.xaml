@@ -15,7 +15,7 @@
 	-->
 
 	<ScrollView>
-		<VerticalStackLayout Padding="16" Spacing="14">
+		<VerticalStackLayout Padding="16" Spacing="{DynamicResource ComposeSpacing}">
 
 			<Label AutomationId="ComposeReplyingTo"
 			       IsVisible="{Binding IsReply}"
@@ -44,7 +44,7 @@
 				so choosing who a message is for is short again, and the page
 				reads in the order a message is addressed: to, subject, body.
 			-->
-			<Label Text="Send to" FontAttributes="Bold" />
+			<Label Text="Send to" FontAttributes="Bold" IsVisible="{DynamicResource FullOnly}" />
 
 			<!--
 				Chosen recipients are chips above the search. Each carries its
@@ -133,7 +133,7 @@
 			<SearchBar AutomationId="ComposeSearch"
 			           x:Name="RecipientSearch"
 			           Text="{Binding Search}"
-			           Placeholder="Add a name or committee"
+			           Placeholder="{DynamicResource ComposeSearchWords}"
 			           Focused="OnSearchFocused"
 			           Unfocused="OnSearchUnfocused"
 			           TextChanged="OnSearchTextChanged" />
@@ -176,7 +176,7 @@
 						<Label Padding="12,10"
 						       FontSize="{StaticResource FootnoteFontSize}"
 						       Opacity="0.6"
-						       Text="Nobody matches. If nobody shows at all, pull the message list down to reconnect." />
+						       Text="{DynamicResource ComposeNobodyWords}" />
 					</CollectionView.EmptyView>
 					<CollectionView.ItemTemplate>
 						<DataTemplate x:DataType="models:Recipient">
@@ -210,7 +210,7 @@
 								       IsVisible="{Binding HasDetail}"
 								       FontSize="{StaticResource CaptionFontSize}"
 								       Opacity="0.6" />
-								<Label Text="No device registered, so they can't be sent to"
+								<Label Text="{DynamicResource ComposeNoDeviceWords}"
 								       IsVisible="{Binding HasNoDevice}"
 								       FontSize="{StaticResource CaptionFontSize}"
 								       FontAttributes="Italic" />
@@ -220,24 +220,25 @@
 				</CollectionView>
 			</Border>
 
-			<Label FontSize="{StaticResource CaptionFontSize}"
+			<Label IsVisible="{DynamicResource FullOnly}"
+			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       Text="A committee includes its sub-committees." />
 
-			<Label Text="Subject" FontAttributes="Bold" />
-			<Entry AutomationId="ComposeSubject" Placeholder="The line they read first" Text="{Binding Subject}" MaxLength="200" />
+			<Label Text="Subject" FontAttributes="Bold" IsVisible="{DynamicResource FullOnly}" />
+			<Entry AutomationId="ComposeSubject" Placeholder="{DynamicResource ComposeSubjectWords}" Text="{Binding Subject}" MaxLength="200" />
 
-			<Label Text="Message" FontAttributes="Bold" />
+			<Label Text="Message" FontAttributes="Bold" IsVisible="{DynamicResource FullOnly}" />
 			<Editor AutomationId="ComposeBody"
-			        Placeholder="What you want to say"
+			        Placeholder="{DynamicResource ComposeBodyWords}"
 			        Text="{Binding Body}"
 			        MaxLength="2000"
 			        AutoSize="TextChanges"
-			        HeightRequest="160" />
+			        HeightRequest="{DynamicResource ComposeBodyHeight}" />
 
 			<Label FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
-			       Text="Messages are encrypted before they leave your phone and are not shown in notifications." />
+			       Text="{DynamicResource ComposeNoteWords}" />
 
 			<Label AutomationId="ComposeError"
 			       Text="{Binding Error}"

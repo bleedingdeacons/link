@@ -7,13 +7,15 @@ public partial class App : Application
 {
 	private readonly DeviceAuthService _auth;
 
-	public App(DeviceAuthService auth, ThemeChoice theme)
+	public App(DeviceAuthService auth, ThemeChoice theme, CompactScreens compact)
 	{
 		InitializeComponent();
 
 		// Before CreateWindow builds the first page, so nothing is drawn
-		// in the empty colours the styles' dynamic resources start with.
+		// in the empty colours the styles' dynamic resources start with,
+		// or with no words.
 		theme.Apply();
+		compact.Apply();
 
 		_auth = auth;
 	}

@@ -34,7 +34,7 @@
 		       Padding="20"
 		       FontSize="{StaticResource SecondaryFontSize}"
 		       Opacity="0.7"
-		       Text="This conversation is no longer on this phone. It may have been cleared from history, or removed by the intergroup after its retention period." />
+		       Text="{DynamicResource ConversationMissingWords}" />
 
 		<CollectionView AutomationId="ConversationMessages"
 		                ItemsSource="{Binding Items}"
@@ -55,11 +55,11 @@
 						"Re: Re: Literature order" repeated at 24pt down a
 						page is mostly noise.
 					-->
-					<VerticalStackLayout Padding="20,16,20,4" Spacing="14">
+					<VerticalStackLayout Padding="{DynamicResource ConversationPadding}" Spacing="{DynamicResource ConversationSpacing}">
 
 						<Label AutomationId="ConversationSubject"
 						       Text="{Binding Subject}"
-						       FontSize="{StaticResource HeadlineFontSize}"
+						       FontSize="{DynamicResource ConversationSubjectSize}"
 						       FontAttributes="Bold"
 						       IsVisible="{Binding IsRoot}" />
 
@@ -67,7 +67,7 @@
 						       Text="{Binding Subject}"
 						       FontSize="{StaticResource SubheadFontSize}"
 						       FontAttributes="Bold"
-						       IsVisible="{Binding IsReply}" />
+						       IsVisible="{Binding ShowsReplySubject}" />
 
 						<!--
 							Who and when, quiet. Who it is from matters; what
@@ -105,7 +105,7 @@
 						</VerticalStackLayout>
 
 						<!-- Hand's divider: the implicit BoxView colour, faint. -->
-						<BoxView HeightRequest="1" Opacity="0.15" />
+						<BoxView HeightRequest="1" Opacity="0.15" IsVisible="{DynamicResource FullOnly}" />
 
 						<!--
 							No MaxLines and no truncation: this screen exists
@@ -120,7 +120,7 @@
 						<Label AutomationId="ConversationBody"
 						       Text="{Binding Entry.Body}"
 						       FontSize="{StaticResource BodyFontSize}"
-						       LineHeight="1.35" />
+						       LineHeight="{DynamicResource ConversationLineHeight}" />
 
 						<!--
 							Handled in the code-behind, not bound to commands:
@@ -141,23 +141,24 @@
 							<Button AutomationId="ConversationReply"
 							        Grid.Column="0"
 							        Text="Reply"
+							        Style="{DynamicResource ConversationAction}"
 							        Clicked="OnReplyClicked" />
 							<Button AutomationId="ConversationForward"
 							        Grid.Column="1"
 							        Text="Forward"
+							        Style="{DynamicResource ConversationAction}"
 							        Clicked="OnForwardClicked" />
 							<Button AutomationId="ConversationDelete"
 							        Grid.Column="2"
 							        Text="Delete"
-							        BackgroundColor="{StaticResource Warning}"
-							        TextColor="White"
+							        Style="{DynamicResource ConversationDeleteAction}"
 							        Clicked="OnDeleteClicked" />
 						</Grid>
 
 						<!-- Between messages, heavier than the divider inside one. -->
-						<BoxView HeightRequest="6"
-						         Margin="-20,10,-20,0"
-						         Opacity="0.08" />
+						<BoxView HeightRequest="{DynamicResource ConversationGapHeight}"
+						         Margin="{DynamicResource ConversationGapMargin}"
+						         Opacity="{DynamicResource ConversationGapOpacity}" />
 
 					</VerticalStackLayout>
 				</DataTemplate>

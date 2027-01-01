@@ -127,4 +127,19 @@ public class PushStatusTests
 		Assert.Equal(4, all.Select(s => s.Headline).Distinct().Count());
 		Assert.Equal(4, all.Select(s => s.IndicatorColour).Distinct().Count());
 	}
+
+	/// <summary>
+	/// Compact screens say less, not nothing: only a phone that is being
+	/// pushed to has no more to be told.
+	/// </summary>
+	[Fact]
+	public void Only_working_push_has_nothing_to_add_in_brief()
+	{
+		Assert.Empty(new PushStatus(true, true, true).Brief);
+
+		PushStatus[] others = [new(false, true, true), new(true, false, true), new(true, true, false)];
+
+		Assert.Equal(3, others.Select(s => s.Brief).Distinct().Count());
+		Assert.All(others, s => Assert.InRange(s.Brief.Length, 1, s.Detail.Length - 1));
+	}
 }

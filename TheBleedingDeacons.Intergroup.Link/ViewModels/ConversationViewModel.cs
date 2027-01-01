@@ -41,14 +41,16 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 	private readonly IMessageReader _history;
 	private readonly IMessageRemoval _removal;
 	private readonly IMessageService _messages;
+	private readonly ICompactScreens _screens;
 
 	private long _id;
 
-	public ConversationViewModel(IMessageReader history, IMessageRemoval removal, IMessageService messages)
+	public ConversationViewModel(IMessageReader history, IMessageRemoval removal, IMessageService messages, ICompactScreens screens)
 	{
 		_history = history;
 		_removal = removal;
 		_messages = messages;
+		_screens = screens;
 	}
 
 	public ObservableCollection<ConversationItem> Items { get; } = [];
@@ -106,7 +108,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IQueryAttr
 			Items.Add(new ConversationItem(
 				entry,
 				isRoot: entry.Id == conversation.Root.Id,
-				answer: Conversations.RepliedTo(entry.Id, sent)));
+				answer: Conversations.RepliedTo(entry.Id, sent),
+				repeats: _screens.Enabled ? conversation.Root.Subject : null));
 		}
 
 		// Opening the conversation is reading it. After drawing, so the

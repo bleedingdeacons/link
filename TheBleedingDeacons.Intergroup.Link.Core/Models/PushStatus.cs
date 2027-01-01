@@ -135,6 +135,19 @@ public sealed record PushStatus(bool Supported, bool Permitted, bool Registered)
 	};
 
 	/// <summary>
+	/// <see cref="Detail"/> in a line, for compact screens: what to do or
+	/// expect, and nothing at all when push is working and the headline has
+	/// already said so.
+	/// </summary>
+	public string Brief => State switch
+	{
+		PushState.Active => string.Empty,
+		PushState.Unregistered => "Messages still arrive, but only when Link syncs.",
+		PushState.Blocked => "Turn them on in this phone's settings. Until then, open Link to see new messages.",
+		_ => "Messages arrive when you open Link.",
+	};
+
+	/// <summary>
 	/// The dot. Green working, amber degraded but still covered by the
 	/// sync, red silenced, grey no transport at all.
 	///

@@ -24,17 +24,20 @@ public sealed partial class UnlockViewModel : ObservableObject
 	private readonly DeviceAuthService _auth;
 	private readonly ISessionStore _sessions;
 	private readonly IHistoryOwner _owner;
+	private readonly ICompactScreens _screens;
 
 	public UnlockViewModel(
 		FingerprintSignIn fingerprint,
 		DeviceAuthService auth,
 		ISessionStore sessions,
-		IHistoryOwner owner)
+		IHistoryOwner owner,
+		ICompactScreens screens)
 	{
 		_fingerprint = fingerprint;
 		_auth = auth;
 		_sessions = sessions;
 		_owner = owner;
+		_screens = screens;
 	}
 
 	[ObservableProperty]
@@ -119,8 +122,10 @@ public sealed partial class UnlockViewModel : ObservableObject
 
 		var confirmed = await page.DisplayAlertAsync(
 			"Sign in another way?",
-			"This removes this phone from the intergroup's list and deletes the messages held on it. "
-				+ "You can then sign in again the usual way.",
+			_screens.Say(
+				"This removes this phone from the intergroup's list and deletes the messages held on it. "
+					+ "You can then sign in again the usual way.",
+				"This phone comes off the intergroup's list, and the messages on it are deleted."),
 			"Continue",
 			"Cancel").ConfigureAwait(true);
 

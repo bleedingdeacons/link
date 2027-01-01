@@ -14,9 +14,10 @@
 		ones worth a second look.
 	-->
 	<ScrollView>
-		<VerticalStackLayout Padding="20" Spacing="16">
+		<VerticalStackLayout Padding="{DynamicResource PagePadding}" Spacing="{DynamicResource PageSpacing}">
 
 			<Label Text="Changes to the phones on your account, newest first."
+			       IsVisible="{DynamicResource FullOnly}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.6" />
 
@@ -24,13 +25,13 @@
 
 			<Label IsVisible="{Binding Unavailable}"
 			       FontSize="{StaticResource FootnoteFontSize}"
-			       Text="The changes couldn't be fetched. Check your connection and try again." />
+			       Text="{DynamicResource DevicesUnavailableWords}" />
 
 			<Label IsVisible="{Binding IsEmpty}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Text="Nothing has been recorded yet." />
 
-			<VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Changes}">
+			<VerticalStackLayout Spacing="{DynamicResource DevicesSpacing}" BindableLayout.ItemsSource="{Binding Changes}">
 				<BindableLayout.ItemTemplate>
 					<DataTemplate x:DataType="vm:DeviceChangeRow">
 						<VerticalStackLayout Spacing="2">
@@ -48,11 +49,11 @@
 				</BindableLayout.ItemTemplate>
 			</VerticalStackLayout>
 
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 			<Label FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
-			       Text="If you don't recognise a change, contact the intergroup. They can remove a phone from your account." />
+			       Text="{DynamicResource DevicesAdviceWords}" />
 		</VerticalStackLayout>
 	</ScrollView>
 </ContentPage>
