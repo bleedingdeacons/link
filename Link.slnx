@@ -1,7 +1,37 @@
 <Solution>
-  <Project Path="TheBleedingDeacons.Intergroup.Link/TheBleedingDeacons.Intergroup.Link.csproj" />
-  <Project Path="TheBleedingDeacons.Intergroup.Link.Core/TheBleedingDeacons.Intergroup.Link.Core.csproj" />
-  <Project Path="TheBleedingDeacons.Intergroup.Link.Specs/TheBleedingDeacons.Intergroup.Link.Specs.csproj" />
-  <Project Path="TheBleedingDeacons.Intergroup.Link.Tests/TheBleedingDeacons.Intergroup.Link.Tests.csproj" />
-  <Project Path="TheBleedingDeacons.Intergroup.Link.UiTests/TheBleedingDeacons.Intergroup.Link.UiTests.csproj" />
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="Debug-Zoe" />
+    <BuildType Name="Debug-Ash" />
+    <BuildType Name="Debug-Bjorn" />
+    <BuildType Name="Debug-Member30" />
+  </Configurations>
+  <Project Path="TheBleedingDeacons.Intergroup.Link/TheBleedingDeacons.Intergroup.Link.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="TheBleedingDeacons.Intergroup.Link.Core/TheBleedingDeacons.Intergroup.Link.Core.csproj">
+    <BuildType Solution="Debug-Zoe|*" Project="Debug" />
+    <BuildType Solution="Debug-Ash|*" Project="Debug" />
+    <BuildType Solution="Debug-Bjorn|*" Project="Debug" />
+    <BuildType Solution="Debug-Member30|*" Project="Debug" />
+  </Project>
+  <Project Path="TheBleedingDeacons.Intergroup.Link.Specs/TheBleedingDeacons.Intergroup.Link.Specs.csproj">
+    <BuildType Solution="Debug-Zoe|*" Project="Debug" />
+    <BuildType Solution="Debug-Ash|*" Project="Debug" />
+    <BuildType Solution="Debug-Bjorn|*" Project="Debug" />
+    <BuildType Solution="Debug-Member30|*" Project="Debug" />
+  </Project>
+  <Project Path="TheBleedingDeacons.Intergroup.Link.Tests/TheBleedingDeacons.Intergroup.Link.Tests.csproj">
+    <BuildType Solution="Debug-Zoe|*" Project="Debug" />
+    <BuildType Solution="Debug-Ash|*" Project="Debug" />
+    <BuildType Solution="Debug-Bjorn|*" Project="Debug" />
+    <BuildType Solution="Debug-Member30|*" Project="Debug" />
+  </Project>
+  <Project Path="TheBleedingDeacons.Intergroup.Link.UiTests/TheBleedingDeacons.Intergroup.Link.UiTests.csproj">
+    <BuildType Solution="Debug-Zoe|*" Project="Debug" />
+    <BuildType Solution="Debug-Ash|*" Project="Debug" />
+    <BuildType Solution="Debug-Bjorn|*" Project="Debug" />
+    <BuildType Solution="Debug-Member30|*" Project="Debug" />
+  </Project>
 </Solution>

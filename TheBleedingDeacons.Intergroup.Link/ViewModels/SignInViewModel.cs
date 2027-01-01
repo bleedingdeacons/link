@@ -218,6 +218,36 @@ public sealed partial class SignInViewModel : ObservableObject
 
 	private bool _toldWhySigningIn;
 
+#if LINK_LOCAL
+	private bool _signedInToLocalSite;
+
+	/// <summary>
+	/// Sign in as the person this build is for. Once each time the app starts, so that
+	/// signing out by hand still leaves the page to look at, filled in and ready.
+	///
+	/// <para>Not when this phone is signed in already: the page shows for a moment at
+	/// every start, until the shell has looked, and signing in again then would enrol
+	/// the phone as a new one that cannot read its own messages.</para>
+	/// </summary>
+	public async Task SignInToLocalSiteAsync()
+	{
+		Email = LocalSite.User.Email;
+		Password = LocalSite.User.Password;
+
+		if (_signedInToLocalSite)
+		{
+			return;
+		}
+
+		_signedInToLocalSite = true;
+
+		if (await LinkServices.Sessions.LoadAsync().ConfigureAwait(true) is not { IsSignedIn: true })
+		{
+			await SignInWithPasswordCommand.ExecuteAsync(null).ConfigureAwait(true);
+		}
+	}
+#endif
+
 	[RelayCommand(CanExecute = nameof(CanSignIn))]
 	private async Task SignInWithGoogleAsync()
 	{

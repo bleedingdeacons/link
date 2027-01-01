@@ -191,6 +191,49 @@
 	</Target>
 
 	<!--
+		Link signed in to the local site, one configuration per person:
+		Debug-Zoe, Debug-Ash, Debug-Bjorn and Debug-Member30, in Visual Studio's
+		configuration list. See the README, "Debugging against a local site".
+
+		The site is Fellowship and the Firebase emulators in Docker, from
+		wp-dev-tools\link-site. Its users.json says who can sign in and with
+		what; it is embedded, and LinkLocalUser names the one this build is.
+
+		Each has its own app id, so they install beside the real Link and beside
+		each other, and two people on one phone can write to one another. Like
+		the UI-test build, it is built without google-services.json.
+	-->
+	<PropertyGroup>
+		<Configurations>Debug;Release;Debug-Zoe;Debug-Ash;Debug-Bjorn;Debug-Member30</Configurations>
+		<LinkLocalUser Condition="$(Configuration.StartsWith('Debug-'))">$(Configuration.Substring(6))</LinkLocalUser>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(LinkLocalUser)' != ''">
+		<LinkLocalSite Condition="'$(LinkLocalSite)' == ''">$(MSBuildThisFileDirectory)..\..\wp-dev-tools\link-site</LinkLocalSite>
+		<!-- What the SDKs do for a configuration named Debug, and only for that name. -->
+		<Optimize>false</Optimize>
+		<DebugSymbols>true</DebugSymbols>
+		<AndroidLinkMode>None</AndroidLinkMode>
+		<UseInterpreter>true</UseInterpreter>
+		<DefineConstants>$(DefineConstants);DEBUG;LINK_LOCAL</DefineConstants>
+		<ApplicationId>org.thebleedingdeacons.intergroup.link.local.$(LinkLocalUser.ToLowerInvariant())</ApplicationId>
+		<ApplicationTitle>Link $(LinkLocalUser)</ApplicationTitle>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(LinkLocalUser)' != ''">
+		<EmbeddedResource Include="$(LinkLocalSite)\users.json" LogicalName="users.json" Condition="Exists('$(LinkLocalSite)\users.json')" />
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>LinkLocalUser</_Parameter1>
+			<_Parameter2>$(LinkLocalUser)</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<Target Name="CheckLocalBuild" Condition="'$(LinkLocalUser)' != ''" BeforeTargets="PrepareForBuild">
+		<Error Condition="!$(Configuration.StartsWith('Debug-'))" Text="A build for the local site signs itself in. It must never be anything but a Debug-&lt;person&gt; build." />
+		<Error Condition="!Exists('$(LinkLocalSite)\users.json')" Text="$(Configuration) needs the local site's users.json, in the wp-dev-tools checkout beside this one. Set LinkLocalSite if it is somewhere else." />
+	</Target>
+
+	<!--
 		Paid-team entitlements, off by default.
 
 		<b>The entitlements are the whole reason this is a switch.</b>
@@ -442,11 +485,14 @@
 			gives a phone in a tunnel. Failing the build instead would
 			trade a real, documented limitation for an imaginary one.
 		-->
-		<GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json') and '$(LinkUiTests)' != 'true'" />
+		<GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json') and '$(LinkUiTests)' != 'true' and '$(LinkLocalUser)' == ''" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\TheBleedingDeacons.Intergroup.Link.Core\TheBleedingDeacons.Intergroup.Link.Core.csproj" />
+		<ProjectReference Include="..\TheBleedingDeacons.Intergroup.Link.Core\TheBleedingDeacons.Intergroup.Link.Core.csproj">
+			<!-- Link.Core is the same for everybody, so a Debug-<person> build uses its Debug one. -->
+			<SetConfiguration Condition="'$(LinkLocalUser)' != ''">Configuration=Debug</SetConfiguration>
+		</ProjectReference>
 	</ItemGroup>
 
 </Project>

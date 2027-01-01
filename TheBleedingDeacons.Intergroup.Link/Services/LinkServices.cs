@@ -158,6 +158,8 @@ public static class LinkServices
 
 #if LINK_UITESTS
 				handler = new StandInHandler(handler);
+#elif LINK_LOCAL
+				handler = new LocalSite.Handler(handler);
 #endif
 
 				// Every request now says which app, which head, who to
@@ -173,6 +175,8 @@ public static class LinkServices
 					{
 #if LINK_UITESTS
 						ApiKeySource = static () => UiTestSettings.ApiKey,
+#elif LINK_LOCAL
+						ApiKeySource = static () => LocalSite.ApiKey,
 #else
 						ApiKeySource = FirebaseApiKey.Read,
 #endif
@@ -212,6 +216,8 @@ public static class LinkServices
 	{
 #if LINK_UITESTS
 		return new FellowshipConfiguration { BaseUrl = UiTestSettings.BaseUrl };
+#elif LINK_LOCAL
+		return new FellowshipConfiguration { BaseUrl = LocalSite.BaseUrl };
 #else
 		try
 		{

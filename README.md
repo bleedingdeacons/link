@@ -555,6 +555,26 @@ checks that it ran there and said which TLS code is in use.
 Controls are found by the `AutomationId`s in the XAML. `AutomationIdTests`, in
 `Link.Tests`, fails when a control has none.
 
+### Debugging against a local site
+
+`Debug` signs in to the real site `appsettings.json` names. To work without one,
+choose `Debug-Zoe`, `Debug-Ash`, `Debug-Bjorn` or `Debug-Member30` in Visual
+Studio's configuration list instead. Link then signs itself in as that invented
+person, to an intergroup in Docker on this PC: the real Fellowship on WordPress, and
+its Functions and Firestore rules on the Firebase emulators.
+
+`/debug`, from the claude-dev repo, starts that site and the emulated phone with
+Link on it. The site is `link-site` in the wp-dev-tools repo, whose README covers
+adding a person, using a real phone and what differs from the real thing. Its
+`users.json` is embedded in these builds, so wp-dev-tools has to be checked out
+beside this repo, or `LinkLocalSite` set to where `link-site` is.
+
+- **Each person is an app of their own**, `…link.local.zoe` and so on, so they sit beside
+  the real Link and each other, and two on one phone can write to each other.
+- **There are no pushes.** A message shows when the list next opens.
+- **None of it is in any other build.** The code is under `LINK_LOCAL`, and building
+  one as anything but `Debug-<person>` is refused.
+
 ## What is not done
 
 Stated plainly rather than left to be discovered.
