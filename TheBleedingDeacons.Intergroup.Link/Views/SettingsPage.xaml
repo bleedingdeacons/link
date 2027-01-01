@@ -3,7 +3,6 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:TheBleedingDeacons.Intergroup.Link.Models;assembly=TheBleedingDeacons.Intergroup.Link.Core"
-             xmlns:services="clr-namespace:TheBleedingDeacons.Intergroup.Link.Services;assembly=TheBleedingDeacons.Intergroup.Link.Core"
              xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
              xmlns:views="clr-namespace:TheBleedingDeacons.Intergroup.Link.Views"
              x:Class="TheBleedingDeacons.Intergroup.Link.Views.SettingsPage"
@@ -18,9 +17,9 @@
 	-->
 
 	<ScrollView>
-		<VerticalStackLayout Padding="20" Spacing="16">
+		<VerticalStackLayout Padding="{DynamicResource PagePadding}" Spacing="{DynamicResource PageSpacing}">
 
-			<Label Text="Signed in as" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
+			<Label Text="Signed in as" IsVisible="{DynamicResource FullOnly}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
 			<Label AutomationId="SettingsMemberName" Text="{Binding MemberName}" FontSize="{StaticResource SectionFontSize}" FontAttributes="Bold" />
 
 			<!--
@@ -38,93 +37,97 @@
 				amber still covered by the sync, red silenced, grey no push
 				in this build at all. See PushStatus.
 			-->
-			<HorizontalStackLayout Spacing="8">
+			<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
 				<BoxView WidthRequest="12"
 				         HeightRequest="12"
 				         CornerRadius="6"
 				         VerticalOptions="Center"
 				         BackgroundColor="{Binding PushIndicatorColour}" />
-				<Label AutomationId="SettingsPush" Text="{Binding PushHeadline}" FontSize="{StaticResource FootnoteFontSize}" VerticalOptions="Center" />
-			</HorizontalStackLayout>
-			<Label AutomationId="SettingsPushDetail" Text="{Binding PushDetail}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.6" />
-
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
-
-			<!--
-				The noise a message makes when it lands while Link is open.
-				A message that arrives with the app closed is announced by
-				the platform, with whatever tone the member has set for the
-				app - that is theirs to configure and nothing here touches
-				it.
-
-				A fellowship phone sits in meetings, so somewhere to turn
-				this off is not a nicety.
-			-->
-			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-				<Label Grid.Column="0"
-				       FontSize="{StaticResource FootnoteFontSize}"
-				       VerticalOptions="Center"
-				       Text="Play a sound when a message arrives while Link is open" />
-				<Switch AutomationId="SettingsSound"
-				        Grid.Column="1"
-				        IsToggled="{Binding SoundOn}"
-				        VerticalOptions="Center" />
+				<Label AutomationId="SettingsPush" Grid.Column="1" Text="{Binding PushHeadline}" FontSize="{StaticResource FootnoteFontSize}" VerticalOptions="Center" />
 			</Grid>
+			<Label AutomationId="SettingsPushDetail" Text="{Binding PushDetail}" IsVisible="{Binding HasPushDetail}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.6" />
 
-			<!--
-				Who Compose lists. On by default: most of a fellowship will
-				not have Link, and a picker full of names that cannot be
-				tapped reads as broken. Off shows them greyed out, which
-				tells the sender to reach them some other way. Committees
-				are listed either way.
-			-->
-			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-				<Label Grid.Column="0"
-				       FontSize="{StaticResource FootnoteFontSize}"
-				       VerticalOptions="Center"
-				       Text="Only list members who have Link when writing a message" />
-				<Switch AutomationId="SettingsOnlyRegistered"
-				        Grid.Column="1"
-				        IsToggled="{Binding OnlyRegistered}"
-				        VerticalOptions="Center" />
-			</Grid>
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
-			<!--
-				The pull on the message list. Off by default: the list checks
-				each time it is shown and push brings messages in while it is
-				open, and the pull went off whenever somebody scrolled back to
-				the top too hard. See IPullToRefresh.
-			-->
-			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-				<Label Grid.Column="0"
-				       FontSize="{StaticResource FootnoteFontSize}"
-				       VerticalOptions="Center"
-				       Text="Pull down the message list to check for new messages" />
-				<Switch AutomationId="SettingsPullToRefresh"
-				        Grid.Column="1"
-				        IsToggled="{Binding PullToRefresh}"
-				        VerticalOptions="Center" />
-			</Grid>
+			<VerticalStackLayout Spacing="{DynamicResource SettingsSwitchSpacing}">
 
-			<!--
-				Fingerprint sign-in. Set up at the first sign-in; here for the
-				member who closed that sheet, and for turning it off. Hidden on
-				a phone with no fingerprint to read. Turning it on raises the
-				sheet, and it stays on only for a finger that matched. See
-				FingerprintSignIn.
-			-->
-			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding FingerprintAvailable}">
-				<Label Grid.Column="0"
-				       FontSize="{StaticResource FootnoteFontSize}"
-				       VerticalOptions="Center"
-				       Text="Sign back in with your fingerprint after signing out" />
-				<Switch AutomationId="SettingsFingerprint"
-				        Grid.Column="1"
-				        IsToggled="{Binding FingerprintOn}"
-				        VerticalOptions="Center" />
-			</Grid>
+				<!--
+					The noise a message makes when it lands while Link is open.
+					A message that arrives with the app closed is announced by
+					the platform, with whatever tone the member has set for the
+					app - that is theirs to configure and nothing here touches
+					it.
 
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+					A fellowship phone sits in meetings, so somewhere to turn
+					this off is not a nicety.
+				-->
+				<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+					<Label Grid.Column="0"
+					       FontSize="{StaticResource FootnoteFontSize}"
+					       VerticalOptions="Center"
+					       Text="{DynamicResource SettingsSoundWords}" />
+					<Switch AutomationId="SettingsSound"
+					        Grid.Column="1"
+					        IsToggled="{Binding SoundOn}"
+					        VerticalOptions="Center" />
+				</Grid>
+
+				<!--
+					Who Compose lists. On by default: most of a fellowship will
+					not have Link, and a picker full of names that cannot be
+					tapped reads as broken. Off shows them greyed out, which
+					tells the sender to reach them some other way. Committees
+					are listed either way.
+				-->
+				<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+					<Label Grid.Column="0"
+					       FontSize="{StaticResource FootnoteFontSize}"
+					       VerticalOptions="Center"
+					       Text="{DynamicResource SettingsOnlyRegisteredWords}" />
+					<Switch AutomationId="SettingsOnlyRegistered"
+					        Grid.Column="1"
+					        IsToggled="{Binding OnlyRegistered}"
+					        VerticalOptions="Center" />
+				</Grid>
+
+				<!--
+					The pull on the message list. Off by default: the list checks
+					each time it is shown and push brings messages in while it is
+					open, and the pull went off whenever somebody scrolled back to
+					the top too hard. See IPullToRefresh.
+				-->
+				<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+					<Label Grid.Column="0"
+					       FontSize="{StaticResource FootnoteFontSize}"
+					       VerticalOptions="Center"
+					       Text="{DynamicResource SettingsPullToRefreshWords}" />
+					<Switch AutomationId="SettingsPullToRefresh"
+					        Grid.Column="1"
+					        IsToggled="{Binding PullToRefresh}"
+					        VerticalOptions="Center" />
+				</Grid>
+
+				<!--
+					Fingerprint sign-in. Set up at the first sign-in; here for the
+					member who closed that sheet, and for turning it off. Hidden on
+					a phone with no fingerprint to read. Turning it on raises the
+					sheet, and it stays on only for a finger that matched. See
+					FingerprintSignIn.
+				-->
+				<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding FingerprintAvailable}">
+					<Label Grid.Column="0"
+					       FontSize="{StaticResource FootnoteFontSize}"
+					       VerticalOptions="Center"
+					       Text="{DynamicResource SettingsFingerprintWords}" />
+					<Switch AutomationId="SettingsFingerprint"
+					        Grid.Column="1"
+					        IsToggled="{Binding FingerprintOn}"
+					        VerticalOptions="Center" />
+				</Grid>
+
+			</VerticalStackLayout>
+
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 			<!--
 				The look of the app. Two styles each with a light and a dark
@@ -140,28 +143,55 @@
 				the names should be readable without opening anything.
 			-->
 			<Label Text="Style" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
-			<VerticalStackLayout RadioButtonGroup.GroupName="style"
-			                     RadioButtonGroup.SelectedValue="{Binding Style}"
-			                     Spacing="0">
+			<!-- One to a line, or two by two while the screens are compact. -->
+			<Grid RadioButtonGroup.GroupName="style"
+			      RadioButtonGroup.SelectedValue="{Binding Style}"
+			      ColumnDefinitions="*,*"
+			      RowDefinitions="Auto,Auto,Auto,Auto">
 				<RadioButton AutomationId="SettingsStyleBlue"
-				             Content="Link blue"
+				             Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				             Content="{DynamicResource SettingsBlueWords}"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.LinkBlue}" />
 				<RadioButton AutomationId="SettingsStyleGreen"
-				             Content="Intergroup green"
+				             Grid.Row="{DynamicResource SettingsGreenRow}"
+				             Grid.Column="{DynamicResource SettingsGreenColumn}"
+				             Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				             Content="{DynamicResource SettingsGreenWords}"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.IntergroupGreen}" />
 				<RadioButton AutomationId="SettingsStyleStarship"
-				             Content="Starship console"
+				             Grid.Row="{DynamicResource SettingsStarshipRow}"
+				             Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				             Content="{DynamicResource SettingsStarshipWords}"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.StarshipConsole}" />
 				<RadioButton AutomationId="SettingsStyleSilo"
-				             Content="Silo terminal"
+				             Grid.Row="{DynamicResource SettingsSiloRow}"
+				             Grid.Column="{DynamicResource SettingsSiloColumn}"
+				             Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				             Content="{DynamicResource SettingsSiloWords}"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.SiloTerminal}" />
-			</VerticalStackLayout>
+			</Grid>
 
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+			<!--
+				Closer together and with fewer words, here and on every other
+				page. With the style because it is the same kind of choice, and
+				this page is its preview too. See ICompactScreens.
+			-->
+			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+				<Label Grid.Column="0"
+				       FontSize="{StaticResource FootnoteFontSize}"
+				       VerticalOptions="Center"
+				       Text="{DynamicResource SettingsCompactWords}" />
+				<Switch AutomationId="SettingsCompact"
+				        Grid.Column="1"
+				        IsToggled="{Binding Compact}"
+				        VerticalOptions="Center" />
+			</Grid>
+
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 			<Label Text="Messages on this phone" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
 			<Label AutomationId="SettingsHeld"
@@ -177,11 +207,12 @@
 				out is red now, which says that far more plainly.
 			-->
 			<Button AutomationId="SettingsClear"
-			        Text="Clear messages on this phone"
-			        HeightRequest="48"
+			        Text="{DynamicResource SettingsClearWords}"
+			        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        Command="{Binding ClearHistoryCommand}" />
-			<Label FontSize="{StaticResource CaptionFontSize}"
+			<Label IsVisible="{DynamicResource FullOnly}"
+			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       Text="Removes only this phone's copies. Nothing is unsent, and the intergroup keeps its own record." />
 
@@ -190,39 +221,56 @@
 				page the whole time rather than waiting in a dialog, because it
 				is what a member needs to know before deciding to make one: it
 				leaves Link, and nothing here or at the intergroup can reach it
-				afterwards. The wording is MessageBackup's.
+				afterwards. The wording is MessageBackup's. Compact screens hold
+				it back until Back up is pressed, which is still before a file is
+				made.
 
 				The passphrase is asked for here rather than in a dialog so it
 				can be typed twice with its warning in view. See MessageBackup.
 			-->
 			<Label AutomationId="SettingsLastBackup"
 			       FontSize="{StaticResource SecondaryFontSize}"
-			       Margin="0,8,0,0"
+			       Margin="{DynamicResource SettingsBackupMargin}"
 			       Text="{Binding LastBackup}" />
 
-			<VerticalStackLayout Spacing="16" IsVisible="{Binding NoBackupOpen}">
+			<!-- One above the other, or side by side while the screens are compact. -->
+			<Grid ColumnDefinitions="*,*"
+			      ColumnSpacing="10"
+			      RowDefinitions="Auto,Auto"
+			      IsVisible="{Binding NoBackupOpen}">
 				<Button AutomationId="SettingsBackUp"
-				        Text="Back up messages"
-				        HeightRequest="48"
+				        Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				        Text="{DynamicResource SettingsBackUpWords}"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding StartBackupCommand}" />
 				<Button AutomationId="SettingsRestore"
-				        Text="Restore from a backup"
-				        HeightRequest="48"
+				        Grid.Row="{DynamicResource SettingsRestoreRow}"
+				        Grid.Column="{DynamicResource SettingsRestoreColumn}"
+				        Grid.ColumnSpan="{DynamicResource SettingsPairSpan}"
+				        Margin="{DynamicResource SettingsRestoreMargin}"
+				        Text="{DynamicResource SettingsRestoreWords}"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding StartRestoreCommand}" />
-			</VerticalStackLayout>
+			</Grid>
 
-			<Label FontSize="{StaticResource CaptionFontSize}"
+			<Label IsVisible="{DynamicResource FullOnly}"
+			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
-			       Text="{x:Static services:MessageBackup.OutsideLink}" />
+			       Text="{Binding BackupIs}" />
 
 			<VerticalStackLayout Spacing="12" IsVisible="{Binding BackingUp}">
+				<!-- Compact screens say what a backup is here instead: still before one is made. -->
+				<Label AutomationId="SettingsBackupIs"
+				       IsVisible="{DynamicResource CompactOnly}"
+				       FontSize="{StaticResource FootnoteFontSize}"
+				       Text="{Binding BackupIs}" />
 				<Label FontSize="{StaticResource FootnoteFontSize}"
-				       Text="{x:Static services:MessageBackup.HoldsTheKey}" />
+				       Text="{Binding BackupHolds}" />
 				<Label FontSize="{StaticResource FootnoteFontSize}"
 				       FontAttributes="Bold"
-				       Text="{x:Static services:MessageBackup.ForgottenPassphrase}" />
+				       Text="{Binding BackupForgotten}" />
 				<Entry AutomationId="SettingsBackupPassphrase"
 				       Placeholder="A passphrase of at least 12 characters"
 				       IsPassword="True"
@@ -233,7 +281,7 @@
 				       Text="{Binding BackupPassphraseAgain}" />
 				<Button AutomationId="SettingsMakeBackup"
 				        Text="Make the backup"
-				        HeightRequest="48"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding MakeBackupCommand}" />
 				<Button AutomationId="SettingsCancelBackup"
@@ -244,14 +292,14 @@
 
 			<VerticalStackLayout Spacing="12" IsVisible="{Binding Restoring}">
 				<Label FontSize="{StaticResource FootnoteFontSize}"
-				       Text="This adds the backup's messages to this phone and brings back its style and switches. Anything you deleted or cleared stays gone." />
+				       Text="{DynamicResource SettingsRestoringWords}" />
 				<Entry AutomationId="SettingsRestorePassphrase"
 				       Placeholder="The passphrase this backup was made with"
 				       IsPassword="True"
 				       Text="{Binding RestorePassphrase}" />
 				<Button AutomationId="SettingsRestoreBackup"
 				        Text="Restore this backup"
-				        HeightRequest="48"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding RestoreBackupCommand}" />
 				<Button AutomationId="SettingsCancelRestore"
@@ -272,12 +320,12 @@
 				would put an alarming-looking repair in front of everybody
 				for something the usual member never meets.
 			-->
-			<VerticalStackLayout Spacing="16" IsVisible="{Binding KeyFault}">
+			<VerticalStackLayout Spacing="{DynamicResource PageSpacing}" IsVisible="{Binding KeyFault}">
 
-				<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+				<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 				<!-- Hand's amber notice: needs doing, not an emergency. -->
-				<Border Padding="14"
+				<Border Padding="{DynamicResource BannerPadding}"
 				        BackgroundColor="#FFF4E5"
 				        StrokeThickness="0">
 					<Border.StrokeShape>
@@ -290,13 +338,13 @@
 						       FontAttributes="Bold" />
 						<Label TextColor="#663C00"
 						       FontSize="{StaticResource FootnoteFontSize}"
-						       Text="This usually happens after the screen lock changes, or after a phone is restored or transferred. Getting a new key fixes it, and your messages arrive again on the next sync." />
+						       Text="{DynamicResource SettingsKeyFaultWords}" />
 					</VerticalStackLayout>
 				</Border>
 
 				<Button AutomationId="SettingsReplaceKey"
 				        Text="Fix messages that will not open"
-				        HeightRequest="48"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        IsVisible="{Binding NotReplacingKey}"
 				        Command="{Binding StartKeyReplacementCommand}" />
@@ -351,22 +399,23 @@
 				</VerticalStackLayout>
 			</VerticalStackLayout>
 
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 			<!--
 				Every phone added to this account, re-keyed, moved or signed out,
 				from Firebase's record. Here so a member can look without waiting
 				to be warned. See DeviceChanges.
 			-->
-			<Label Text="Devices on your account" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
+			<Label Text="Devices on your account" IsVisible="{DynamicResource FullOnly}" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
 			<Button AutomationId="SettingsDevices"
-			        Text="See changes to your devices"
+			        Text="{DynamicResource SettingsDevicesWords}"
 			        Clicked="OnDevicesClicked" />
-			<Label FontSize="{StaticResource CaptionFontSize}"
+			<Label IsVisible="{DynamicResource FullOnly}"
+			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       Text="Every phone added to your account, and every change to one. If you don't recognise one, contact the intergroup." />
 
-			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
+			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
 
 			<ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" />
 
@@ -389,28 +438,30 @@
 			        Text="Sign out"
 			        BackgroundColor="{StaticResource Warning}"
 			        TextColor="White"
-			        HeightRequest="48"
+			        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        Command="{Binding SignOutCommand}" />
 
 			<Label AutomationId="SettingsSignOutDetail"
+			       IsVisible="{DynamicResource FullOnly}"
 			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       TextColor="#663C00"
 			       Text="{Binding SignOutDetail}" />
 
-			<VerticalStackLayout Spacing="16" IsVisible="{Binding SignOutLocks}">
+			<VerticalStackLayout Spacing="{DynamicResource PageSpacing}" IsVisible="{Binding SignOutLocks}">
 				<Button AutomationId="SettingsRemovePhone"
 				        Text="Remove this phone"
 				        BackgroundColor="Transparent"
 				        TextColor="{StaticResource Warning}"
 				        BorderColor="{StaticResource Warning}"
 				        BorderWidth="1"
-				        HeightRequest="48"
+				        MinimumHeightRequest="{DynamicResource ButtonHeight}"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding RemovePhoneCommand}" />
 
-				<Label FontSize="{StaticResource CaptionFontSize}"
+				<Label IsVisible="{DynamicResource FullOnly}"
+				       FontSize="{StaticResource CaptionFontSize}"
 				       Opacity="0.6"
 				       TextColor="#663C00"
 				       Text="For a phone you are handing on. It stops receiving messages, the messages held on it are deleted, and fingerprint sign-in is turned off." />
@@ -424,7 +475,7 @@
 			-->
 			<Label AutomationId="SettingsBuild"
 			       Text="{Binding Build}"
-			       Margin="0,16,0,0"
+			       Margin="{DynamicResource SettingsBuildMargin}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"
 			       HorizontalOptions="Center" />

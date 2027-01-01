@@ -377,7 +377,7 @@ public sealed record ServerMessage(long Id, Dictionary<string, object> Payload);
 public sealed record RecipientRow(bool Received, bool Read);
 
 /// <summary>The style and the switches, held in memory rather than in Preferences.</summary>
-public sealed class FakeScreenChoices : IThemeChoice, IArrivalSound, IRecipientListing, IPullToRefresh
+public sealed class FakeScreenChoices : IThemeChoice, IArrivalSound, IRecipientListing, IPullToRefresh, ICompactScreens
 {
 	public LinkStyle Style { get; set; }
 
@@ -386,6 +386,8 @@ public sealed class FakeScreenChoices : IThemeChoice, IArrivalSound, IRecipientL
 	public bool OnlyRegistered { get; set; } = true;
 
 	public bool Pull { get; set; }
+
+	public bool Compact { get; set; }
 
 	bool IArrivalSound.Enabled
 	{
@@ -397,6 +399,12 @@ public sealed class FakeScreenChoices : IThemeChoice, IArrivalSound, IRecipientL
 	{
 		get => Pull;
 		set => Pull = value;
+	}
+
+	bool ICompactScreens.Enabled
+	{
+		get => Compact;
+		set => Compact = value;
 	}
 
 	public void Play()

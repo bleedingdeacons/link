@@ -591,7 +591,8 @@
         <Setter Property="FontSize" Value="{StaticResource SecondaryFontSize}" />
         <Setter Property="CornerRadius" Value="{DynamicResource ButtonCornerRadius}" />
         <Setter Property="Padding" Value="14,10" />
-        <Setter Property="HeightRequest" Value="44" />
+        <!-- A least, not a fixed height: larger text in the phone's settings makes it taller. -->
+        <Setter Property="MinimumHeightRequest" Value="44" />
     </Style>
 
 </ResourceDictionary>

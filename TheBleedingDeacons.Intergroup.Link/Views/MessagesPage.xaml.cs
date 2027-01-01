@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using CommunityToolkit.Maui.Core;
 using TheBleedingDeacons.Intergroup.Link.Models;
+using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 using TheBleedingDeacons.Intergroup.Link.ViewModels;
 
 namespace TheBleedingDeacons.Intergroup.Link.Views;
@@ -8,12 +9,14 @@ namespace TheBleedingDeacons.Intergroup.Link.Views;
 public partial class MessagesPage : ContentPage
 {
 	private readonly MessagesViewModel _viewModel;
+	private readonly ICompactScreens _screens;
 
-	public MessagesPage(MessagesViewModel viewModel)
+	public MessagesPage(MessagesViewModel viewModel, ICompactScreens screens)
 	{
 		InitializeComponent();
 
 		_viewModel = viewModel;
+		_screens = screens;
 		BindingContext = viewModel;
 	}
 
@@ -125,9 +128,12 @@ public partial class MessagesPage : ContentPage
 
 		var confirmed = await DisplayAlertAsync(
 			count == 1 ? "Delete this conversation?" : $"Delete {count} conversations?",
-			"This deletes every message in " + (count == 1 ? "it" : "them") + " from this phone. "
-				+ "They will not come back unless Link is uninstalled and installed again. "
-				+ "It does not unsend anything — everyone else still has their copy, and the intergroup keeps its own record.",
+			_screens.Say(
+				"This deletes every message in " + (count == 1 ? "it" : "them") + " from this phone. "
+					+ "They will not come back unless Link is uninstalled and installed again. "
+					+ "It does not unsend anything — everyone else still has their copy, and the intergroup keeps its own record.",
+				"The messages won't come back unless you reinstall Link. "
+					+ "Nothing is unsent: everyone else keeps their copy, and the intergroup its record."),
 			"Delete",
 			count == 1 ? "Keep it" : "Keep them");
 

@@ -35,9 +35,9 @@
 		<ProjectReference Include="..\TheBleedingDeacons.Intergroup.Link.Core\TheBleedingDeacons.Intergroup.Link.Core.csproj" />
 	</ItemGroup>
 
-	<!-- The app's own XAML, for AutomationIdTests: no test project can reference the app. -->
+	<!-- The app's own XAML, for AutomationIdTests and LayoutTests: no test project can reference the app. -->
 	<ItemGroup>
-		<None Include="..\TheBleedingDeacons.Intergroup.Link\AppShell.xaml;..\TheBleedingDeacons.Intergroup.Link\Views\**\*.xaml"
+		<None Include="..\TheBleedingDeacons.Intergroup.Link\AppShell.xaml;..\TheBleedingDeacons.Intergroup.Link\Views\**\*.xaml;..\TheBleedingDeacons.Intergroup.Link\Resources\Layouts\*.xaml"
 		      Link="Xaml\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 

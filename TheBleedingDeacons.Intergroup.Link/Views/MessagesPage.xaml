@@ -42,7 +42,7 @@
 		<Grid x:Name="Header"
 		      Grid.Row="0"
 		      ColumnDefinitions="*,Auto"
-		      Padding="{OnPlatform Default='16,14,12,14', iOS='16,14,12,8'}"
+		      Style="{DynamicResource MessagesHeader}"
 		      ColumnSpacing="6">
 			<Label Grid.Column="0"
 			       Text="Messages"
@@ -106,7 +106,7 @@
 			        Margin="12,0,12,6"
 			        IsVisible="{Binding HasDeviceWarning}"
 			        BackgroundColor="{StaticResource Warning}"
-			        Padding="14"
+			        Padding="{DynamicResource BannerPadding}"
 			        StrokeThickness="0">
 				<Border.StrokeShape>
 					<RoundRectangle CornerRadius="14" />
@@ -169,7 +169,7 @@
 
 							<Border AutomationId="MessagesWelcome"
 							        BackgroundColor="{DynamicResource Primary}"
-							        Padding="14"
+							        Padding="{DynamicResource BannerPadding}"
 							        StrokeThickness="0"
 							        SemanticProperties.Description="{Binding Text}"
 							        SemanticProperties.Hint="{x:Static models:Welcome.Hint}">
@@ -210,14 +210,14 @@
 			        Margin="12,0,12,6"
 			        IsVisible="{Binding KeyFault}"
 			        BackgroundColor="{StaticResource Warning}"
-			        Padding="14"
+			        Padding="{DynamicResource BannerPadding}"
 			        StrokeThickness="0">
 				<Border.StrokeShape>
 					<RoundRectangle CornerRadius="14" />
 				</Border.StrokeShape>
 				<Label TextColor="White"
 				       FontSize="{StaticResource SecondaryFontSize}"
-				       Text="Some messages could not be opened on this phone. Go to Settings and choose 'Fix messages that will not open'." />
+				       Text="{DynamicResource MessagesKeyFaultWords}" />
 			</Border>
 
 			<!--
@@ -230,7 +230,7 @@
 			        Margin="12,0,12,6"
 			        IsVisible="{Binding SignedOut}"
 			        BackgroundColor="{StaticResource Warning}"
-			        Padding="14"
+			        Padding="{DynamicResource BannerPadding}"
 			        StrokeThickness="0">
 				<Border.StrokeShape>
 					<RoundRectangle CornerRadius="14" />
@@ -249,7 +249,7 @@
 		       FontSize="{StaticResource FootnoteFontSize}"
 		       Opacity="0.6"
 		       Padding="12,0,12,8"
-		       Text="Showing messages saved on this phone — the intergroup could not be reached." />
+		       Text="{DynamicResource MessagesOfflineWords}" />
 
 		<!--
 			The pull is a setting, off unless turned on. See IPullToRefresh.
@@ -408,7 +408,7 @@
 							         WidthRequest="10"
 							         HeightRequest="10"
 							         CornerRadius="5"
-							         Margin="12,19,0,0"
+							         Margin="{DynamicResource MessagesDotMargin}"
 							         VerticalOptions="Start"
 							         BackgroundColor="Transparent"
 							         Color="Transparent">
@@ -425,7 +425,7 @@
 							        IsVisible="{OnPlatform Default=True, iOS=False}"
 							        WidthRequest="40"
 							        HeightRequest="40"
-							        Margin="16,12,0,0"
+							        Margin="{DynamicResource MessagesAvatarMargin}"
 							        VerticalOptions="Start"
 							        StrokeThickness="0"
 							        BackgroundColor="{DynamicResource Fab}">
@@ -441,7 +441,7 @@
 								       VerticalOptions="Center" />
 							</Border>
 
-							<VerticalStackLayout Grid.Column="2" Padding="12,12,16,12" Spacing="2">
+							<VerticalStackLayout Grid.Column="2" Padding="{DynamicResource MessagesRowPadding}" Spacing="2">
 
 								<!-- Who, and how many replies; the time on the right. -->
 								<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -462,7 +462,7 @@
 									       FontSize="{StaticResource FootnoteFontSize}"
 									       TextColor="{DynamicResource TextSecondary}"
 									       VerticalOptions="Center"
-									       Text="{Binding Conversation.LatestLocal, StringFormat='{0:d MMM, HH:mm}'}">
+									       Text="{Binding Time}">
 										<Label.Triggers>
 											<DataTrigger TargetType="Label" Binding="{Binding Conversation.HasUnread}" Value="True">
 												<Setter Property="TextColor" Value="{DynamicResource Primary}" />
@@ -474,9 +474,27 @@
 								<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
 									<Label AutomationId="MessagesSubject"
 									       Grid.Column="0"
+									       IsVisible="{DynamicResource FullOnly}"
 									       Text="{Binding Conversation.Root.Subject}"
 									       FontSize="{StaticResource SecondaryFontSize}"
 									       LineBreakMode="TailTruncation" />
+
+									<!-- Compact: the subject and the newest words share a line, as mail apps draw them. -->
+									<Label AutomationId="MessagesSubjectAndPreview"
+									       Grid.Column="0"
+									       IsVisible="{DynamicResource CompactOnly}"
+									       FontSize="{StaticResource SecondaryFontSize}"
+									       TextColor="{DynamicResource TextSecondary}"
+									       MaxLines="1"
+									       LineBreakMode="TailTruncation">
+										<Label.FormattedText>
+											<FormattedString>
+												<Span Text="{Binding Conversation.Root.Subject}" TextColor="{DynamicResource TextPrimary}" />
+												<Span Text="  " />
+												<Span Text="{Binding Conversation.Latest.Body}" />
+											</FormattedString>
+										</Label.FormattedText>
+									</Label>
 
 									<views:ReceiptTicks Grid.Column="1"
 									                    State="{Binding Conversation.Latest.Receipt}"
@@ -489,6 +507,7 @@
 									conversation page has all of it.
 								-->
 								<Label AutomationId="MessagesPreview"
+								       IsVisible="{DynamicResource FullOnly}"
 								       Text="{Binding Conversation.Latest.Body}"
 								       FontSize="{StaticResource SecondaryFontSize}"
 								       TextColor="{DynamicResource TextSecondary}"

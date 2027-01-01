@@ -37,6 +37,27 @@ public static class Replying
 	}
 
 	/// <summary>
+	/// Whether a reply's subject says only what the conversation's already
+	/// does, however many times "Re:" is in front of either.
+	/// </summary>
+	public static bool Repeats(string subject, string original) =>
+		string.Equals(WithoutRe(subject), WithoutRe(original), StringComparison.CurrentCultureIgnoreCase);
+
+	private static string WithoutRe(string subject)
+	{
+		ArgumentNullException.ThrowIfNull(subject);
+
+		var rest = subject.Trim();
+
+		while (rest.StartsWith("Re:", StringComparison.OrdinalIgnoreCase))
+		{
+			rest = rest[3..].TrimStart();
+		}
+
+		return rest;
+	}
+
+	/// <summary>
 	/// The recipient in <paramref name="directory"/> that
 	/// <paramref name="memberId"/> names, or null when there is none that
 	/// can be sent to.

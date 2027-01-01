@@ -24,7 +24,7 @@
 		slightly longer one.
 	-->
 	<ScrollView x:Name="Scroller">
-		<VerticalStackLayout Padding="24,40" Spacing="16">
+		<VerticalStackLayout Padding="{DynamicResource SignInPadding}" Spacing="{DynamicResource SignInSpacing}">
 
 			<Label Text="Fellowship Link"
 			       FontSize="{StaticResource DisplayFontSize}"
@@ -32,6 +32,7 @@
 			       HorizontalOptions="Center" />
 
 			<Label Text="Messages from intergroup, and to the fellows and committees in it."
+			       IsVisible="{DynamicResource FullOnly}"
 			       FontSize="{StaticResource SecondaryFontSize}"
 			       Opacity="0.7"
 			       HorizontalTextAlignment="Center"
@@ -44,7 +45,7 @@
 				buttons that are not there.
 			-->
 			<Border IsVisible="{Binding IsConfigured, Converter={StaticResource Not}}"
-			        Padding="14"
+			        Padding="{DynamicResource BannerPadding}"
 			        BackgroundColor="#FFF4E5"
 			        StrokeThickness="0">
 				<Border.StrokeShape>
@@ -52,7 +53,7 @@
 				</Border.StrokeShape>
 				<Label TextColor="#663C00"
 				       FontSize="{StaticResource FootnoteFontSize}"
-				       Text="This copy of Link has not been set up with an intergroup address. Ask whoever gave it to you for a configured build." />
+				       Text="{DynamicResource SignInNotConfiguredWords}" />
 			</Border>
 
 			<!--
@@ -62,7 +63,7 @@
 				be refused — which is far less annoying to read here than
 				to discover.
 			-->
-			<Label Text="Sign in with the email address your intergroup has for you."
+			<Label Text="{DynamicResource SignInAddressWords}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.6"
 			       HorizontalTextAlignment="Center"
@@ -131,7 +132,7 @@
 			-->
 			<Button AutomationId="SignInGoogle"
 			        Text="Continue with Google"
-			        HeightRequest="50"
+			        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
 			        Command="{Binding SignInWithGoogleCommand}"
 			        IsVisible="{Binding CanOfferGoogle}" />
 
@@ -151,7 +152,7 @@
 				AppleSignInButton.
 			-->
 			<views:AppleSignInButton AutomationId="SignInApple"
-			                         HeightRequest="50"
+			                         HeightRequest="{DynamicResource SignInButtonHeight}"
 			                         Command="{Binding SignInWithAppleCommand}"
 			                         IsVisible="{Binding CanOfferApple}" />
 
@@ -166,7 +167,7 @@
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.6"
 			       HorizontalOptions="Center"
-			       Margin="0,12,0,0"
+			       Margin="{DynamicResource SignInOrMargin}"
 			       IsVisible="{Binding IsConfigured}" />
 
 			<Entry AutomationId="SignInEmail"
@@ -183,7 +184,7 @@
 
 			<Button AutomationId="SignInSubmit"
 			        Text="Sign in"
-			        HeightRequest="50"
+			        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
 			        Command="{Binding SignInWithPasswordCommand}"
 			        IsVisible="{Binding IsConfigured}" />
 
@@ -211,11 +212,11 @@
 
 				<Label FontSize="{StaticResource FootnoteFontSize}"
 				       Opacity="0.7"
-				       Text="Enter your email address above, then ask for a code. It arrives by email and lasts an hour." />
+				       Text="{DynamicResource SignInCodeWords}" />
 
 				<Button AutomationId="SignInEmailCode"
 				        Text="Email me a code"
-				        HeightRequest="50"
+				        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
 				        Command="{Binding RequestPasswordLinkCommand}" />
 
 				<Entry AutomationId="SignInResetCode"
@@ -229,11 +230,11 @@
 
 				<Label FontSize="{StaticResource CaptionFontSize}"
 				       Opacity="0.6"
-				       Text="At least 14 characters. A few random words make a strong password that is easy to remember." />
+				       Text="{DynamicResource SignInPasswordRuleWords}" />
 
 				<Button AutomationId="SignInSetPassword"
 				        Text="Set password"
-				        HeightRequest="50"
+				        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
 				        Command="{Binding SetPasswordCommand}" />
 
 			</VerticalStackLayout>
@@ -244,7 +245,7 @@
 				itself. See MessageBackup.
 			-->
 			<Button AutomationId="SignInRestore"
-			        Text="Moving phones? Restore from a backup"
+			        Text="{DynamicResource SignInRestoreWords}"
 			        Style="{StaticResource Quiet}"
 			        Command="{Binding StartRestoreCommand}"
 			        IsVisible="{Binding CanOfferRestore}" />
@@ -258,7 +259,7 @@
 
 				<Button AutomationId="SignInOpenBackup"
 				        Text="Open this backup"
-				        HeightRequest="50"
+				        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
 				        Command="{Binding OpenBackupCommand}" />
 
 				<Button AutomationId="SignInCancelRestore"
@@ -278,7 +279,7 @@
 			-->
 			<Label AutomationId="SignInBuild"
 			       Text="{Binding Build}"
-			       Margin="0,24,0,0"
+			       Margin="{DynamicResource SignInBuildMargin}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"
 			       HorizontalTextAlignment="Center"

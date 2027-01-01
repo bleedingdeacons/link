@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 	private readonly ILoggingSource _config;
 	private readonly IThemeChoice _theme;
 	private readonly IPullToRefresh _pull;
+	private readonly ICompactScreens _screens;
 	private readonly FingerprintSignIn _fingerprint;
 	private readonly MessageBackup _backup;
 	private readonly IBackupFiles _backupFiles;
@@ -55,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 		ILoggingSource config,
 		IThemeChoice theme,
 		IPullToRefresh pull,
+		ICompactScreens screens,
 		FingerprintSignIn fingerprint,
 		MessageBackup backup,
 		IBackupFiles backupFiles,
@@ -79,6 +81,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 		_style = theme.Style;
 		_pull = pull;
 		_pullToRefresh = pull.Enabled;
+		_screens = screens;
+		_compact = screens.Enabled;
 
 		// The recovery is hidden until there is something to recover
 		// from. It asks a member to sign in again, which is a great deal
@@ -195,6 +199,26 @@ public sealed partial class SettingsViewModel : ObservableObject
 	partial void OnStyleChanged(LinkStyle value) => _theme.Style = value;
 
 	/// <summary>
+	/// Whether the screens are compact. Read once and written straight
+	/// through, as <see cref="Style"/> is, and this page changes with it. The
+	/// words chosen in code have to be asked for again; the rest follow the
+	/// layout. See <see cref="ICompactScreens"/>.
+	/// </summary>
+	[ObservableProperty]
+	private bool _compact;
+
+	partial void OnCompactChanged(bool value)
+	{
+		_screens.Enabled = value;
+
+		OnPropertyChanged(nameof(PushDetail));
+		OnPropertyChanged(nameof(HasPushDetail));
+		OnPropertyChanged(nameof(BackupIs));
+		OnPropertyChanged(nameof(BackupHolds));
+		OnPropertyChanged(nameof(BackupForgotten));
+	}
+
+	/// <summary>
 	/// Whether this phone reads fingerprints at all. The switch is hidden
 	/// on one that does not, rather than shown and refusing.
 	/// </summary>
@@ -265,12 +289,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(PushHeadline))]
 	[NotifyPropertyChangedFor(nameof(PushDetail))]
+	[NotifyPropertyChangedFor(nameof(HasPushDetail))]
 	[NotifyPropertyChangedFor(nameof(PushIndicatorColour))]
 	private PushStatus _push = PushStatus.Unknown;
 
 	public string PushHeadline => Push.Headline;
 
-	public string PushDetail => Push.Detail;
+	public string PushDetail => _screens.Say(Push.Detail, Push.Brief);
+
+	public bool HasPushDetail => PushDetail.Length > 0;
 
 	public string PushIndicatorColour => Push.IndicatorColour;
 
@@ -283,6 +310,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 	/// <summary>When the last backup was, on the line under the buttons. See <see cref="Support.LastBackup"/>.</summary>
 	[ObservableProperty]
 	private string _lastBackup = string.Empty;
+
+	/// <summary>What a backup is, in <see cref="MessageBackup"/>'s words, as the two below are.</summary>
+	public string BackupIs => _screens.Say(MessageBackup.OutsideLink, MessageBackup.OutsideLinkBriefly);
+
+	public string BackupHolds => _screens.Say(MessageBackup.HoldsTheKey, MessageBackup.HoldsTheKeyBriefly);
+
+	public string BackupForgotten => _screens.Say(MessageBackup.ForgottenPassphrase, MessageBackup.ForgottenPassphraseBriefly);
 
 	/// <summary>Whether a passphrase for a new backup is being asked for.</summary>
 	[ObservableProperty]
@@ -465,9 +499,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
 		var confirmed = await page.DisplayAlertAsync(
 			"Clear messages on this phone?",
-			"This deletes the copies held on this handset. They will not come back unless Link is uninstalled and installed again. "
-				+ "It does not unsend anything — "
-				+ "everyone else still has theirs, and the intergroup keeps its own record.",
+			_screens.Say(
+				"This deletes the copies held on this handset. They will not come back unless Link is uninstalled and installed again. "
+					+ "It does not unsend anything — "
+					+ "everyone else still has theirs, and the intergroup keeps its own record.",
+				"They won't come back unless you reinstall Link. "
+					+ "Nothing is unsent: everyone else keeps their copy, and the intergroup its record."),
 			"Clear",
 			"Keep them").ConfigureAwait(true);
 
@@ -616,6 +653,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 			SoundOn = _sound.Enabled;
 			OnlyRegistered = _listing.OnlyRegistered;
 			PullToRefresh = _pull.Enabled;
+			Compact = _screens.Enabled;
 
 			if (result.MadeAt is { } madeAt)
 			{
@@ -682,9 +720,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
 		var confirmed = await page.DisplayAlertAsync(
 			"Fix messages that will not open?",
-			"This gives the intergroup a new key for this phone, and asks you to sign in again to prove "
-				+ "it is you. Messages the intergroup still holds will arrive again on the next sync. "
-				+ "Anything older than it keeps, and any notification already sent, cannot be recovered.",
+			_screens.Say(
+				"This gives the intergroup a new key for this phone, and asks you to sign in again to prove "
+					+ "it is you. Messages the intergroup still holds will arrive again on the next sync. "
+					+ "Anything older than it keeps, and any notification already sent, cannot be recovered.",
+				"You sign in again, and messages the intergroup still holds arrive again. Older ones can't be recovered."),
 			"Continue",
 			"Cancel").ConfigureAwait(true);
 
@@ -775,8 +815,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
 		var confirmed = await page.DisplayAlertAsync(
 			"Sign out?",
-			"Your fingerprint gets you back in. This phone stays on the intergroup's list, so messages keep arriving "
-				+ "and stay on it. To take it off the list, use Remove this phone instead.",
+			_screens.Say(
+				"Your fingerprint gets you back in. This phone stays on the intergroup's list, so messages keep arriving "
+					+ "and stay on it. To take it off the list, use Remove this phone instead.",
+				"Messages keep arriving, and your fingerprint gets you back in. To stop them, use Remove this phone instead."),
 			"Sign out",
 			"Cancel").ConfigureAwait(true);
 
@@ -814,8 +856,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 		var locks = _fingerprint.CanLock;
 		var confirmed = await page.DisplayAlertAsync(
 			locks ? "Remove this phone?" : "Sign out?",
-			"This phone will stop receiving messages, and the messages held on it will be deleted."
-				+ (locks ? " Fingerprint sign-in is turned off, and you will need to sign in again the usual way." : string.Empty),
+			_screens.Say(
+				"This phone will stop receiving messages, and the messages held on it will be deleted."
+					+ (locks ? " Fingerprint sign-in is turned off, and you will need to sign in again the usual way." : string.Empty),
+				"This phone stops receiving messages, and the messages on it are deleted."
+					+ (locks ? " Fingerprint sign-in is turned off too." : string.Empty)),
 			locks ? "Remove" : "Sign out",
 			"Cancel").ConfigureAwait(true);
 

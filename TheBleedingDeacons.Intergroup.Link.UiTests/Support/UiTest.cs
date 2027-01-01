@@ -96,6 +96,14 @@ public abstract class UiTest : IDisposable
 		Phone.See("ConversationPage");
 	}
 
+	/// <summary>The same, where the row's words are more than the subject.</summary>
+	protected void OpenConversation(string subject, string rowId)
+	{
+		Phone.SeeText(rowId, subject);
+		Phone.Tap(rowId);
+		Phone.See("ConversationPage");
+	}
+
 	/// <summary>From the message list to Settings.</summary>
 	protected void OpenSettings()
 	{

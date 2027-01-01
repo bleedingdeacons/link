@@ -407,6 +407,23 @@ usual sign-in, so one phone never has two live rows. `FingerprintSignIn` in Link
 `FingerprintReader`, with one half per head, and `OnDevice.feature` lists
 what can only be checked on a phone.
 
+## Compact screens
+
+Settings has a **Compact screens** switch, under the styles. It is off unless a
+member turns it on. On, every page is closer together and says less: a
+conversation takes two lines in the list instead of three, Reply, Forward and
+Delete are words rather than filled blocks, and explanations that a question
+repeats anyway wait for that question. Text stays the same size but for a
+conversation's heading, and every button stays at least 44 tall. The choice
+travels in a backup, as the other switches do.
+
+The pages hold no spacing or wording of their own that differs between the two.
+They ask for dynamic resources, and `CompactScreens` publishes either
+`FullLayout.xaml` or `CompactLayout.xaml` from `Resources/Layouts`, so an open
+page changes with the switch. Words chosen in code use `ICompactScreens.Say`.
+`LayoutTests` fails when the two files' keys differ or a page asks for a key
+neither has, because a missing dynamic resource is otherwise silent.
+
 ## When a handset loses its key
 
 Platforms invalidate keystore entries for reasons that have nothing to do

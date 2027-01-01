@@ -15,14 +15,21 @@ namespace TheBleedingDeacons.Intergroup.Link.ViewModels;
 /// </summary>
 public sealed partial class ConversationRow : ObservableObject
 {
-	public ConversationRow(Conversation conversation)
+	/// <summary>A row for a conversation, as it is now.</summary>
+	/// <param name="conversation">What the row shows.</param>
+	/// <param name="compact">Whether the screens are compact, which shortens <see cref="Time"/>.</param>
+	public ConversationRow(Conversation conversation, bool compact)
 	{
 		ArgumentNullException.ThrowIfNull(conversation);
 
 		Conversation = conversation;
+		Time = conversation.When(compact, DateTimeOffset.Now);
 	}
 
 	public Conversation Conversation { get; }
+
+	/// <summary>When its newest message was sent, as the row says it.</summary>
+	public string Time { get; }
 
 	[ObservableProperty]
 	private bool _isChecked;

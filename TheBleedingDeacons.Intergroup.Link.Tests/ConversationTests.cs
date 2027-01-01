@@ -133,6 +133,19 @@ public sealed class ConversationTests
 		Assert.Equal("Fwd:", Forwarding.Prefill(ConversationEntry.From(Received(12, subject: " "))).Subject);
 	}
 
+	[Fact]
+	public void TheBriefTimeIsOnlyAsMuchAsTellsOneDayFromAnother()
+	{
+		var sent = new DateTimeOffset(new DateTime(2026, 6, 15, 14, 32, 0, DateTimeKind.Local));
+		var only = Assert.Single(Conversations.Build([new LinkMessage { Id = 12, CreatedAt = sent.ToUnixTimeSeconds() }], []));
+		string Expect(string format) => sent.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+
+		Assert.Equal(Expect("HH:mm"), only.When(briefly: true, sent.AddHours(2)));
+		Assert.Equal(Expect("d MMM"), only.When(briefly: true, sent.AddDays(1)));
+		Assert.Equal(Expect("d MMM yyyy"), only.When(briefly: true, sent.AddYears(1)));
+		Assert.Equal(Expect("d MMM, HH:mm"), only.When(briefly: false, sent.AddHours(2)));
+	}
+
 	private static LinkMessage Received(long id, long replyTo = 0, long createdAt = 1788000000, long? readAt = null, string subject = "Subject") =>
 		new()
 		{

@@ -92,4 +92,38 @@ public sealed class SettingsFlow : UiTest
 		Phone.Restart();
 		Phone.See("SignInPage");
 	}
+
+	[Fact]
+	public void Compact_screens_change_the_open_page_and_every_other_and_can_be_switched_back()
+	{
+		SignIn();
+		Receive(StandIn.Dave, "Who has the keys?", "I do not.");
+		Phone.See("MessagesPreview");
+		OpenSettings();
+		Phone.Set("SettingsCompact", on: true);
+		Phone.SeeText("SettingsStyleBlue", "Blue");
+
+		Phone.Restart();
+		Phone.SeeText("MessagesSubjectAndPreview", "Who has the keys?");
+		Phone.SeeText("MessagesSubjectAndPreview", "I do not.");
+		Phone.SeeNo("MessagesPage", "MessagesPreview");
+
+		// Everything can still be done: answer it, and say what a backup is before making one.
+		OpenConversation("Who has the keys?", "MessagesSubjectAndPreview");
+		Phone.Tap("ConversationReply");
+		Phone.Type("ComposeBody", "I have them.");
+		Phone.ScrollAndTap("ComposeSend");
+		Phone.SeeText("ConversationReplied", "You replied");
+		Phone.SeeNo("ConversationPage", "ConversationReplySubject");
+		Phone.Back();
+		OpenSettings();
+		Phone.ScrollAndTap("SettingsBackUp");
+		Phone.ScrollTo("SettingsBackupIs");
+
+		Phone.Back();
+		OpenSettings();
+		Phone.Set("SettingsCompact", on: false);
+		Phone.Back();
+		Phone.SeeText("MessagesSubject", "Who has the keys?");
+	}
 }

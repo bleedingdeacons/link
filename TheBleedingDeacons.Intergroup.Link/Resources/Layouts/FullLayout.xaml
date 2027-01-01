@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                    x:Class="TheBleedingDeacons.Intergroup.Link.Resources.Layouts.FullLayout">
+
+	<!--
+		How the pages are spaced and worded unless the member turns on
+		compact screens. CompactLayout has the same keys with the compact
+		values, and CompactScreens publishes one or the other as dynamic
+		resources. A key added here has to be added there as well;
+		LayoutTests, in Link.Tests, fails until it is.
+
+		FullOnly and CompactOnly are for a control only one of them shows.
+	-->
+
+	<!-- Every page -->
+	<x:Boolean x:Key="FullOnly">True</x:Boolean>
+	<x:Boolean x:Key="CompactOnly">False</x:Boolean>
+	<Thickness x:Key="PagePadding">20</Thickness>
+	<x:Double x:Key="PageSpacing">16</x:Double>
+	<Thickness x:Key="RuleMargin">0,8</Thickness>
+	<x:Double x:Key="ButtonHeight">48</x:Double>
+	<Thickness x:Key="BannerPadding">14</Thickness>
+
+	<!-- Messages -->
+	<Thickness x:Key="MessagesRowPadding">12,12,16,12</Thickness>
+	<Thickness x:Key="MessagesAvatarMargin">16,12,0,0</Thickness>
+	<Thickness x:Key="MessagesDotMargin">12,19,0,0</Thickness>
+	<x:String x:Key="MessagesKeyFaultWords">Some messages could not be opened on this phone. Go to Settings and choose 'Fix messages that will not open'.</x:String>
+	<x:String x:Key="MessagesOfflineWords">Showing messages saved on this phone — the intergroup could not be reached.</x:String>
+
+	<Style x:Key="MessagesHeader" TargetType="Grid">
+		<Setter Property="Padding" Value="{OnPlatform Default='16,14,12,14', iOS='16,14,12,8'}" />
+	</Style>
+
+	<!-- Conversation -->
+	<Thickness x:Key="ConversationPadding">20,16,20,4</Thickness>
+	<x:Double x:Key="ConversationSpacing">14</x:Double>
+	<x:Double x:Key="ConversationSubjectSize">30</x:Double>
+	<x:Double x:Key="ConversationLineHeight">1.35</x:Double>
+	<x:Double x:Key="ConversationGapHeight">6</x:Double>
+	<Thickness x:Key="ConversationGapMargin">-20,10,-20,0</Thickness>
+	<x:Double x:Key="ConversationGapOpacity">0.08</x:Double>
+	<x:String x:Key="ConversationMissingWords">This conversation is no longer on this phone. It may have been cleared from history, or removed by the intergroup after its retention period.</x:String>
+
+	<Style x:Key="ConversationAction" TargetType="Button" BaseResourceKey="Microsoft.Maui.Controls.Button" />
+
+	<Style x:Key="ConversationDeleteAction" TargetType="Button" BaseResourceKey="Microsoft.Maui.Controls.Button">
+		<Setter Property="BackgroundColor" Value="{DynamicResource Warning}" />
+		<Setter Property="TextColor" Value="White" />
+	</Style>
+
+	<!-- New message -->
+	<x:Double x:Key="ComposeSpacing">14</x:Double>
+	<x:Double x:Key="ComposeBodyHeight">160</x:Double>
+	<x:String x:Key="ComposeSearchWords">Add a name or committee</x:String>
+	<x:String x:Key="ComposeNobodyWords">Nobody matches. If nobody shows at all, pull the message list down to reconnect.</x:String>
+	<x:String x:Key="ComposeNoDeviceWords">No device registered, so they can't be sent to</x:String>
+	<x:String x:Key="ComposeSubjectWords">The line they read first</x:String>
+	<x:String x:Key="ComposeBodyWords">What you want to say</x:String>
+	<x:String x:Key="ComposeNoteWords">Messages are encrypted before they leave your phone and are not shown in notifications.</x:String>
+
+	<!-- Settings -->
+	<x:Double x:Key="SettingsSwitchSpacing">16</x:Double>
+	<x:String x:Key="SettingsSoundWords">Play a sound when a message arrives while Link is open</x:String>
+	<x:String x:Key="SettingsOnlyRegisteredWords">Only list members who have Link when writing a message</x:String>
+	<x:String x:Key="SettingsPullToRefreshWords">Pull down the message list to check for new messages</x:String>
+	<x:String x:Key="SettingsFingerprintWords">Sign back in with your fingerprint after signing out</x:String>
+	<x:String x:Key="SettingsCompactWords">Compact screens, with less text and more on each one</x:String>
+	<x:Int32 x:Key="SettingsPairSpan">2</x:Int32>
+	<x:Int32 x:Key="SettingsGreenRow">1</x:Int32>
+	<x:Int32 x:Key="SettingsGreenColumn">0</x:Int32>
+	<x:Int32 x:Key="SettingsStarshipRow">2</x:Int32>
+	<x:Int32 x:Key="SettingsSiloRow">3</x:Int32>
+	<x:Int32 x:Key="SettingsSiloColumn">0</x:Int32>
+	<x:String x:Key="SettingsBlueWords">Link blue</x:String>
+	<x:String x:Key="SettingsGreenWords">Intergroup green</x:String>
+	<x:String x:Key="SettingsStarshipWords">Starship console</x:String>
+	<x:String x:Key="SettingsSiloWords">Silo terminal</x:String>
+	<x:String x:Key="SettingsClearWords">Clear messages on this phone</x:String>
+	<Thickness x:Key="SettingsBackupMargin">0,8,0,0</Thickness>
+	<x:String x:Key="SettingsBackUpWords">Back up messages</x:String>
+	<x:String x:Key="SettingsRestoreWords">Restore from a backup</x:String>
+	<x:Int32 x:Key="SettingsRestoreRow">1</x:Int32>
+	<x:Int32 x:Key="SettingsRestoreColumn">0</x:Int32>
+	<Thickness x:Key="SettingsRestoreMargin">0,16,0,0</Thickness>
+	<x:String x:Key="SettingsRestoringWords">This adds the backup's messages to this phone and brings back its style and switches. Anything you deleted or cleared stays gone.</x:String>
+	<x:String x:Key="SettingsKeyFaultWords">This usually happens after the screen lock changes, or after a phone is restored or transferred. Getting a new key fixes it, and your messages arrive again on the next sync.</x:String>
+	<x:String x:Key="SettingsDevicesWords">See changes to your devices</x:String>
+	<Thickness x:Key="SettingsBuildMargin">0,16,0,0</Thickness>
+
+	<!-- Your devices -->
+	<x:Double x:Key="DevicesSpacing">14</x:Double>
+	<x:String x:Key="DevicesUnavailableWords">The changes couldn't be fetched. Check your connection and try again.</x:String>
+	<x:String x:Key="DevicesAdviceWords">If you don't recognise a change, contact the intergroup. They can remove a phone from your account.</x:String>
+
+	<!-- Signing in, and back in -->
+	<Thickness x:Key="SignInPadding">24,40</Thickness>
+	<x:Double x:Key="SignInSpacing">16</x:Double>
+	<x:Double x:Key="SignInButtonHeight">50</x:Double>
+	<x:String x:Key="SignInNotConfiguredWords">This copy of Link has not been set up with an intergroup address. Ask whoever gave it to you for a configured build.</x:String>
+	<x:String x:Key="SignInAddressWords">Sign in with the email address your intergroup has for you.</x:String>
+	<Thickness x:Key="SignInOrMargin">0,12,0,0</Thickness>
+	<x:String x:Key="SignInCodeWords">Enter your email address above, then ask for a code. It arrives by email and lasts an hour.</x:String>
+	<x:String x:Key="SignInPasswordRuleWords">At least 14 characters. A few random words make a strong password that is easy to remember.</x:String>
+	<x:String x:Key="SignInRestoreWords">Moving phones? Restore from a backup</x:String>
+	<Thickness x:Key="SignInBuildMargin">0,24,0,0</Thickness>
+	<x:String x:Key="UnlockWords">Use your fingerprint, or your phone's screen lock, to see your messages. This phone is still on the intergroup's list, so nothing has been missed.</x:String>
+	<Thickness x:Key="UnlockWordsMargin">0,0,0,12</Thickness>
+	<x:String x:Key="UnlockAnotherWayWords">Removes this phone from the intergroup's list and deletes the messages held on it, then shows the usual sign-in.</x:String>
+
+</ResourceDictionary>

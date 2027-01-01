@@ -57,4 +57,14 @@ public sealed class ReplyingTests
 	[InlineData(999)]
 	public void NobodyIsChosenWithoutSomebodyToReach(long memberId) =>
 		Assert.Null(Replying.Addressee(Directory, memberId));
+
+	[Theory]
+	[InlineData("Re: Tea rota", "Tea rota", true)]
+	[InlineData("re: RE:Tea rota ", "Tea rota", true)]
+	[InlineData("Re: Tea rota", "Re: Tea rota", true)]
+	[InlineData("Coffee rota", "Tea rota", false)]
+	[InlineData("Re: Tea rota, and the keys", "Tea rota", false)]
+	[InlineData("Reading list", "ading list", false)]
+	public void A_reply_repeats_a_subject_when_only_Re_is_new(string subject, string original, bool repeats) =>
+		Assert.Equal(repeats, Replying.Repeats(subject, original));
 }
