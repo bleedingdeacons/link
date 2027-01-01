@@ -57,7 +57,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 		IPullToRefresh pull,
 		FingerprintSignIn fingerprint,
 		MessageBackup backup,
-		IBackupFiles backupFiles)
+		IBackupFiles backupFiles,
+		IMessageService messages)
 	{
 		_fingerprint = fingerprint;
 		_backup = backup;
@@ -97,6 +98,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 				ReplacingKey = false;
 			}
 		});
+
+		// The first visit to Settings makes this, usually after the sync
+		// that found the fault. Read last, so nothing sent meanwhile is missed.
+		KeyFault = messages.KeyFaulted;
 	}
 
 	/// <summary>

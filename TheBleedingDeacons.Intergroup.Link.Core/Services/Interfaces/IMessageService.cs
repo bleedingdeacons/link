@@ -14,6 +14,12 @@ namespace TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 public interface IMessageService
 {
 	/// <summary>
+	/// What the last <see cref="KeyFaultChanged"/> said, for a screen that was made after
+	/// it was sent. False until a sync has reached the server.
+	/// </summary>
+	bool KeyFaulted { get; }
+
+	/// <summary>
 	/// Fetch everything newer than what is held, open it, and store it.
 	/// </summary>
 	Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default);

@@ -45,7 +45,9 @@ public sealed partial class HistoryFileFormatTests : IDisposable
 		await history.ApplyReceiptsAsync([new MessageReceipt(11, 2, 1, 1)]);
 		await history.RememberSenderNamesAsync(new Dictionary<long, string> { [8] = "Sue M" }, 1788000000);
 
-		Assert.Equal(Everything, Decrypted());
+		// Message 3 was cleared, and a poll would ask for it again, so its id is kept too.
+		const string Deleted = """{"id":5,"replyToId":4}""";
+		Assert.Equal(Everything.Replace(Deleted, Deleted + """,{"id":3,"replyToId":0}""", StringComparison.Ordinal), Decrypted());
 	}
 
 	[Fact]

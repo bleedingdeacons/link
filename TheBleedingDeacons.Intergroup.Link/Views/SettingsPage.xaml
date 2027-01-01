@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentPage AutomationId="SettingsPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:TheBleedingDeacons.Intergroup.Link.Models;assembly=TheBleedingDeacons.Intergroup.Link.Core"
              xmlns:services="clr-namespace:TheBleedingDeacons.Intergroup.Link.Services;assembly=TheBleedingDeacons.Intergroup.Link.Core"
@@ -20,7 +21,7 @@
 		<VerticalStackLayout Padding="20" Spacing="16">
 
 			<Label Text="Signed in as" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
-			<Label Text="{Binding MemberName}" FontSize="{StaticResource SectionFontSize}" FontAttributes="Bold" />
+			<Label AutomationId="SettingsMemberName" Text="{Binding MemberName}" FontSize="{StaticResource SectionFontSize}" FontAttributes="Bold" />
 
 			<!--
 				Whether push is available in this build and enabled on this
@@ -43,9 +44,9 @@
 				         CornerRadius="6"
 				         VerticalOptions="Center"
 				         BackgroundColor="{Binding PushIndicatorColour}" />
-				<Label Text="{Binding PushHeadline}" FontSize="{StaticResource FootnoteFontSize}" VerticalOptions="Center" />
+				<Label AutomationId="SettingsPush" Text="{Binding PushHeadline}" FontSize="{StaticResource FootnoteFontSize}" VerticalOptions="Center" />
 			</HorizontalStackLayout>
-			<Label Text="{Binding PushDetail}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.6" />
+			<Label AutomationId="SettingsPushDetail" Text="{Binding PushDetail}" FontSize="{StaticResource CaptionFontSize}" Opacity="0.6" />
 
 			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
 
@@ -64,7 +65,8 @@
 				       FontSize="{StaticResource FootnoteFontSize}"
 				       VerticalOptions="Center"
 				       Text="Play a sound when a message arrives while Link is open" />
-				<Switch Grid.Column="1"
+				<Switch AutomationId="SettingsSound"
+				        Grid.Column="1"
 				        IsToggled="{Binding SoundOn}"
 				        VerticalOptions="Center" />
 			</Grid>
@@ -81,7 +83,8 @@
 				       FontSize="{StaticResource FootnoteFontSize}"
 				       VerticalOptions="Center"
 				       Text="Only list members who have Link when writing a message" />
-				<Switch Grid.Column="1"
+				<Switch AutomationId="SettingsOnlyRegistered"
+				        Grid.Column="1"
 				        IsToggled="{Binding OnlyRegistered}"
 				        VerticalOptions="Center" />
 			</Grid>
@@ -97,7 +100,8 @@
 				       FontSize="{StaticResource FootnoteFontSize}"
 				       VerticalOptions="Center"
 				       Text="Pull down the message list to check for new messages" />
-				<Switch Grid.Column="1"
+				<Switch AutomationId="SettingsPullToRefresh"
+				        Grid.Column="1"
 				        IsToggled="{Binding PullToRefresh}"
 				        VerticalOptions="Center" />
 			</Grid>
@@ -114,7 +118,8 @@
 				       FontSize="{StaticResource FootnoteFontSize}"
 				       VerticalOptions="Center"
 				       Text="Sign back in with your fingerprint after signing out" />
-				<Switch Grid.Column="1"
+				<Switch AutomationId="SettingsFingerprint"
+				        Grid.Column="1"
 				        IsToggled="{Binding FingerprintOn}"
 				        VerticalOptions="Center" />
 			</Grid>
@@ -138,16 +143,20 @@
 			<VerticalStackLayout RadioButtonGroup.GroupName="style"
 			                     RadioButtonGroup.SelectedValue="{Binding Style}"
 			                     Spacing="0">
-				<RadioButton Content="Link blue"
+				<RadioButton AutomationId="SettingsStyleBlue"
+				             Content="Link blue"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.LinkBlue}" />
-				<RadioButton Content="Intergroup green"
+				<RadioButton AutomationId="SettingsStyleGreen"
+				             Content="Intergroup green"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.IntergroupGreen}" />
-				<RadioButton Content="Starship console"
+				<RadioButton AutomationId="SettingsStyleStarship"
+				             Content="Starship console"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.StarshipConsole}" />
-				<RadioButton Content="Silo terminal"
+				<RadioButton AutomationId="SettingsStyleSilo"
+				             Content="Silo terminal"
 				             FontSize="{StaticResource SecondaryFontSize}"
 				             Value="{x:Static models:LinkStyle.SiloTerminal}" />
 			</VerticalStackLayout>
@@ -155,7 +164,8 @@
 			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
 
 			<Label Text="Messages on this phone" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
-			<Label FontSize="{StaticResource SecondaryFontSize}"
+			<Label AutomationId="SettingsHeld"
+			       FontSize="{StaticResource SecondaryFontSize}"
 			       Text="{Binding Held, StringFormat='{0} kept on this handset, encrypted.'}" />
 			<!--
 				The wording matters. "Clear history" reads to most people as
@@ -166,7 +176,8 @@
 				drawn as an outline to carry less weight than Sign out; Sign
 				out is red now, which says that far more plainly.
 			-->
-			<Button Text="Clear messages on this phone"
+			<Button AutomationId="SettingsClear"
+			        Text="Clear messages on this phone"
 			        HeightRequest="48"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        Command="{Binding ClearHistoryCommand}" />
@@ -184,16 +195,19 @@
 				The passphrase is asked for here rather than in a dialog so it
 				can be typed twice with its warning in view. See MessageBackup.
 			-->
-			<Label FontSize="{StaticResource SecondaryFontSize}"
+			<Label AutomationId="SettingsLastBackup"
+			       FontSize="{StaticResource SecondaryFontSize}"
 			       Margin="0,8,0,0"
 			       Text="{Binding LastBackup}" />
 
 			<VerticalStackLayout Spacing="16" IsVisible="{Binding NoBackupOpen}">
-				<Button Text="Back up messages"
+				<Button AutomationId="SettingsBackUp"
+				        Text="Back up messages"
 				        HeightRequest="48"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding StartBackupCommand}" />
-				<Button Text="Restore from a backup"
+				<Button AutomationId="SettingsRestore"
+				        Text="Restore from a backup"
 				        HeightRequest="48"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding StartRestoreCommand}" />
@@ -209,17 +223,21 @@
 				<Label FontSize="{StaticResource FootnoteFontSize}"
 				       FontAttributes="Bold"
 				       Text="{x:Static services:MessageBackup.ForgottenPassphrase}" />
-				<Entry Placeholder="A passphrase of at least 12 characters"
+				<Entry AutomationId="SettingsBackupPassphrase"
+				       Placeholder="A passphrase of at least 12 characters"
 				       IsPassword="True"
 				       Text="{Binding BackupPassphrase}" />
-				<Entry Placeholder="The same passphrase again"
+				<Entry AutomationId="SettingsBackupPassphraseAgain"
+				       Placeholder="The same passphrase again"
 				       IsPassword="True"
 				       Text="{Binding BackupPassphraseAgain}" />
-				<Button Text="Make the backup"
+				<Button AutomationId="SettingsMakeBackup"
+				        Text="Make the backup"
 				        HeightRequest="48"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding MakeBackupCommand}" />
-				<Button Text="Cancel"
+				<Button AutomationId="SettingsCancelBackup"
+				        Text="Cancel"
 				        Style="{StaticResource Quiet}"
 				        Command="{Binding CancelBackupCommand}" />
 			</VerticalStackLayout>
@@ -227,19 +245,23 @@
 			<VerticalStackLayout Spacing="12" IsVisible="{Binding Restoring}">
 				<Label FontSize="{StaticResource FootnoteFontSize}"
 				       Text="This adds the backup's messages to this phone and brings back its style and switches. Anything you deleted or cleared stays gone." />
-				<Entry Placeholder="The passphrase this backup was made with"
+				<Entry AutomationId="SettingsRestorePassphrase"
+				       Placeholder="The passphrase this backup was made with"
 				       IsPassword="True"
 				       Text="{Binding RestorePassphrase}" />
-				<Button Text="Restore this backup"
+				<Button AutomationId="SettingsRestoreBackup"
+				        Text="Restore this backup"
 				        HeightRequest="48"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        Command="{Binding RestoreBackupCommand}" />
-				<Button Text="Cancel"
+				<Button AutomationId="SettingsCancelRestore"
+				        Text="Cancel"
 				        Style="{StaticResource Quiet}"
 				        Command="{Binding CancelBackupCommand}" />
 			</VerticalStackLayout>
 
-			<Label Text="{Binding BackupNotice}"
+			<Label AutomationId="SettingsBackupNotice"
+			       Text="{Binding BackupNotice}"
 			       IsVisible="{Binding HasBackupNotice}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.8" />
@@ -272,7 +294,8 @@
 					</VerticalStackLayout>
 				</Border>
 
-				<Button Text="Fix messages that will not open"
+				<Button AutomationId="SettingsReplaceKey"
+				        Text="Fix messages that will not open"
 				        HeightRequest="48"
 				        FontSize="{StaticResource SecondaryFontSize}"
 				        IsVisible="{Binding NotReplacingKey}"
@@ -291,12 +314,14 @@
 					       Text="Sign in again to prove this phone is yours." />
 
 					<!-- Google on Android, Apple on an iPhone, as on the sign-in page. -->
-					<Button Text="Continue with Google"
+					<Button AutomationId="SettingsReplaceKeyGoogle"
+					        Text="Continue with Google"
 					        HeightRequest="50"
 					        IsVisible="{Binding IsGoogleOffered}"
 					        Command="{Binding ReplaceKeyWithGoogleCommand}" />
 					<!-- Apple's own button; see AppleSignInButton. -->
-					<views:AppleSignInButton HeightRequest="50"
+					<views:AppleSignInButton AutomationId="SettingsReplaceKeyApple"
+					                         HeightRequest="50"
 					                         IsVisible="{Binding IsAppleAvailable}"
 					                         Command="{Binding ReplaceKeyWithAppleCommand}" />
 
@@ -306,17 +331,21 @@
 					       HorizontalOptions="Center"
 					       Margin="0,8,0,0" />
 
-					<Entry Placeholder="Email address"
+					<Entry AutomationId="SettingsKeyEmail"
+					       Placeholder="Email address"
 					       Keyboard="Email"
 					       Text="{Binding KeyEmail}" />
-					<Entry Placeholder="Password"
+					<Entry AutomationId="SettingsKeyPassword"
+					       Placeholder="Password"
 					       IsPassword="True"
 					       Text="{Binding KeyPassword}" />
-					<Button Text="Continue with a password"
+					<Button AutomationId="SettingsReplaceKeyPassword"
+					        Text="Continue with a password"
 					        HeightRequest="50"
 					        Command="{Binding ReplaceKeyWithPasswordCommand}" />
 
-					<Button Text="Cancel"
+					<Button AutomationId="SettingsCancelReplaceKey"
+					        Text="Cancel"
 					        Style="{StaticResource Quiet}"
 					        Command="{Binding CancelKeyReplacementCommand}" />
 				</VerticalStackLayout>
@@ -330,7 +359,8 @@
 				to be warned. See DeviceChanges.
 			-->
 			<Label Text="Devices on your account" FontSize="{StaticResource FootnoteFontSize}" Opacity="0.6" />
-			<Button Text="See changes to your devices"
+			<Button AutomationId="SettingsDevices"
+			        Text="See changes to your devices"
 			        Clicked="OnDevicesClicked" />
 			<Label FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
@@ -340,7 +370,8 @@
 
 			<ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" />
 
-			<Label Text="{Binding Notice}"
+			<Label AutomationId="SettingsNotice"
+			       Text="{Binding Notice}"
 			       IsVisible="{Binding HasNotice}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.8" />
@@ -354,20 +385,23 @@
 				it is. Remove this phone, below it, is then the one control
 				here that cannot be undone.
 			-->
-			<Button Text="Sign out"
+			<Button AutomationId="SettingsSignOut"
+			        Text="Sign out"
 			        BackgroundColor="{StaticResource Warning}"
 			        TextColor="White"
 			        HeightRequest="48"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        Command="{Binding SignOutCommand}" />
 
-			<Label FontSize="{StaticResource CaptionFontSize}"
+			<Label AutomationId="SettingsSignOutDetail"
+			       FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       TextColor="#663C00"
 			       Text="{Binding SignOutDetail}" />
 
 			<VerticalStackLayout Spacing="16" IsVisible="{Binding SignOutLocks}">
-				<Button Text="Remove this phone"
+				<Button AutomationId="SettingsRemovePhone"
+				        Text="Remove this phone"
 				        BackgroundColor="Transparent"
 				        TextColor="{StaticResource Warning}"
 				        BorderColor="{StaticResource Warning}"
@@ -388,7 +422,8 @@
 				asked for when a handset misbehaves, and the member has to
 				read it out to somebody.
 			-->
-			<Label Text="{Binding Build}"
+			<Label AutomationId="SettingsBuild"
+			       Text="{Binding Build}"
 			       Margin="0,16,0,0"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"
@@ -399,7 +434,8 @@
 				under the build and set the same: a value changed on the site
 				arrives on the next start, so the question is when that was.
 			-->
-			<Label Text="{Binding ConfigRetrieved}"
+			<Label AutomationId="SettingsConfigRetrieved"
+			       Text="{Binding ConfigRetrieved}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.7"
 			       HorizontalOptions="Center" />

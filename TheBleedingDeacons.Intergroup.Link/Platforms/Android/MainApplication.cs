@@ -3,12 +3,26 @@ using Android.Runtime;
 
 namespace TheBleedingDeacons.Intergroup.Link;
 
+#if LINK_UITESTS
+// The UI tests' stand-in is plain HTTP, on the phone's own loopback.
+[Application(UsesCleartextTraffic = true)]
+#else
 [Application]
+#endif
 public sealed class MainApplication : MauiApplication
 {
 	public MainApplication(IntPtr handle, JniHandleOwnership ownership)
 		: base(handle, ownership)
 	{
+	}
+
+	public override void OnCreate()
+	{
+		// First, because MAUI starts making requests from inside base.OnCreate, and
+		// this also runs when a push starts the process with no screen.
+		SecurityProvider.Start(this);
+
+		base.OnCreate();
 	}
 
 	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();

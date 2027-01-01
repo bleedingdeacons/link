@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentPage AutomationId="UnlockPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TheBleedingDeacons.Intergroup.Link.ViewModels"
              x:Class="TheBleedingDeacons.Intergroup.Link.Views.UnlockPage"
@@ -21,7 +22,8 @@
 			       FontAttributes="Bold"
 			       HorizontalOptions="Center" />
 
-			<Label Text="{Binding MemberName, StringFormat='Signed out as {0}.'}"
+			<Label AutomationId="UnlockMember"
+			       Text="{Binding MemberName, StringFormat='Signed out as {0}.'}"
 			       FontSize="{StaticResource SecondaryFontSize}"
 			       Opacity="0.7"
 			       HorizontalTextAlignment="Center"
@@ -37,19 +39,22 @@
 			                   IsVisible="{Binding Busy}"
 			                   HorizontalOptions="Center" />
 
-			<Label Text="{Binding Notice}"
+			<Label AutomationId="UnlockNotice"
+			       Text="{Binding Notice}"
 			       IsVisible="{Binding HasNotice}"
 			       TextColor="{StaticResource Warning}"
 			       FontSize="{StaticResource SecondaryFontSize}"
 			       HorizontalTextAlignment="Center" />
 
-			<Button Text="Use fingerprint"
+			<Button AutomationId="UnlockFingerprint"
+			        Text="Use fingerprint"
 			        HeightRequest="50"
 			        Command="{Binding UnlockCommand}" />
 
 			<BoxView Margin="0,8" HeightRequest="1" Opacity="0.15" />
 
-			<Button Text="Sign in another way"
+			<Button AutomationId="UnlockAnotherWay"
+			        Text="Sign in another way"
 			        HeightRequest="48"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        BackgroundColor="Transparent"

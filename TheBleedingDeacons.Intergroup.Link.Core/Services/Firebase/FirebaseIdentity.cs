@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -294,9 +295,13 @@ internal static class FirebaseHttp
 		}
 	}
 
-	/// <summary>The exceptions that mean the request didn't arrive.</summary>
+	/// <summary>
+	/// The exceptions that mean the request didn't arrive. <see cref="WebException"/> is
+	/// Android's, for a connection that drops before the answer.
+	/// </summary>
 	public static bool IsTransport(Exception e) =>
 		e is HttpRequestException
+			or WebException
 			or TaskCanceledException
 			or OperationCanceledException
 			or IOException;

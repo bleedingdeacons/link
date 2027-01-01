@@ -13,7 +13,8 @@ namespace TheBleedingDeacons.Intergroup.Link.Models;
 /// again, which is a lot of screen for something most members will never
 /// meet — the usual cause is a changed screen lock, and it is uncommon.
 /// So Settings shows it only while there is a fault to fix, and this is
-/// how Settings finds out.</para>
+/// how Settings finds out. Settings isn't made until it is first opened,
+/// so it starts from <c>IMessageService.KeyFaulted</c>.</para>
 ///
 /// <para>Carries false as well as true. A fault that has been fixed, or
 /// was a single mangled payload rather than a lost key, has to be able to

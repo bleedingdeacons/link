@@ -141,6 +141,9 @@ public sealed class FakeFellowshipClient :
 
 	public int KeyFaultReports { get; private set; }
 
+	/// <summary>How far below the mark a poll reaches. The real one always does: see FirebaseInbox.LateArrivalOverlap.</summary>
+	public long LooksBack { get; set; }
+
 	public int SignOuts { get; private set; }
 
 	public Task<SignInStart?> StartSignInAsync(string provider, CancellationToken cancellationToken) =>
@@ -186,7 +189,7 @@ public sealed class FakeFellowshipClient :
 		}
 
 		var waiting = Stored
-			.Where(message => message.Id > sinceId)
+			.Where(message => message.Id > sinceId - LooksBack)
 			.OrderBy(message => message.Id)
 			.ToList();
 

@@ -11,6 +11,9 @@ namespace TheBleedingDeacons.Intergroup.Link.Specs.Steps;
 [Binding]
 public sealed class HistorySteps(World world)
 {
+	[Given(@"^a poll looks back for late arrivals$")]
+	public void LooksBack() => world.Fellowship.LooksBack = 100;
+
 	[When(@"^the history is cleared$")]
 	public async Task Cleared() => await world.History.ClearAsync();
 

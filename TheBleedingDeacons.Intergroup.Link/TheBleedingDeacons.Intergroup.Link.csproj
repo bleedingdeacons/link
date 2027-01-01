@@ -165,6 +165,32 @@
 	</PropertyGroup>
 
 	<!--
+		The app the UI tests drive (see Link.UiTests): -p:LinkUiTests=true, with
+		-p:LinkAndroidOnly=true.
+
+		It has its own app id, so it installs beside the Link a phone is using
+		and can be wiped between tests without touching that one's keys. Every
+		request it makes goes to a stand-in on the PC, and it is built without
+		google-services.json, so it gets no pushes. It builds into folders of
+		its own, so switching between it and the ordinary app cannot leave one's
+		files in the other.
+	-->
+	<PropertyGroup Condition="'$(LinkUiTests)' == 'true'">
+		<DefineConstants>$(DefineConstants);LINK_UITESTS</DefineConstants>
+		<ApplicationId>org.thebleedingdeacons.intergroup.link.uitests</ApplicationId>
+		<ApplicationTitle>Link UI Tests</ApplicationTitle>
+		<IntermediateOutputPath>obj\uitests\$(Configuration)\</IntermediateOutputPath>
+		<OutputPath>bin\uitests\$(Configuration)\</OutputPath>
+		<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+		<!-- Here and not as -p:RuntimeIdentifiers, which would reach Link.Core and break its build. -->
+		<RuntimeIdentifiers Condition="'$(LinkUiTestRuntime)' != ''">$(LinkUiTestRuntime)</RuntimeIdentifiers>
+	</PropertyGroup>
+
+	<Target Name="RefuseUiTestRelease" Condition="'$(LinkUiTests)' == 'true' and '$(Configuration)' == 'Release'" BeforeTargets="PrepareForBuild">
+		<Error Text="LinkUiTests builds an app that talks only to a stand-in on a PC. It must never be a Release build." />
+	</Target>
+
+	<!--
 		Paid-team entitlements, off by default.
 
 		<b>The entitlements are the whole reason this is a switch.</b>
@@ -416,7 +442,7 @@
 			gives a phone in a tunnel. Failing the build instead would
 			trade a real, documented limitation for an imaginary one.
 		-->
-		<GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json')" />
+		<GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json') and '$(LinkUiTests)' != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup>

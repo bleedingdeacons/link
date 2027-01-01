@@ -74,6 +74,26 @@ unavailable.
 `RetiredState` removes the old session, RSA keys and messages, and the member
 signs in again.
 
+### The connection around it
+
+Passwords, reset codes, the directory's names and who is writing to whom aren't in
+an envelope. What protects those from being recorded now and opened later is a
+post-quantum key exchange in TLS itself. The site and Google both accept one, so it
+comes down to the phone:
+
+- **iPhones** offer it from iOS 26.
+- **Android 12 and up** get it from Google, in a Play system update due from
+  January 2027. Link does nothing.
+- **Android 7 to 11** only get it if an app asks Play Services for its newer TLS code.
+  `SecurityProvider` does, before anything else in the process, and
+  `WaitForHandler` holds Link's requests for up to five seconds until it is in place.
+  A phone without Play Services keeps the TLS it came with. So does an Android 10
+  or 11 phone whose Play Services is out of date: Google's 2020 code stops at TLS
+  1.2 and would take 1.3 away, so Link compares the two and puts the phone's back.
+
+All of it relies on the platform's default, so **don't give `AndroidMessageHandler`
+an SSL socket factory or certificate check of its own**: that would leave this behind.
+
 ## Push is the fast path, not the reliable one
 
 Every message is stored by Fellowship before any push is attempted, and
@@ -325,6 +345,8 @@ changes nothing. Then the two sides are joined:
 - **Anything cleared on either side stays gone.** Each side's clear mark applies
   to the other side's messages. It does not apply to its own: a message that side
   holds below its own mark arrived late, by push, and survived that clear.
+  A clear also leaves the ids of the last 15 minutes' messages as deleted,
+  because every poll looks back that far for late arrivals.
 - **The poll mark takes the higher of the two.** Everything below it on the
   backup's phone is either in the backup or was removed by the member.
 
@@ -426,6 +448,7 @@ for it to do, and it is not what this file used to imply.
 | `…Link.Core` | Plain net10.0. Wire models, the REST client, the cipher, the history, the sync loop. |
 | `…Link.Tests` | xUnit v3 over Link.Core — the edges. |
 | `…Link.Specs` | Reqnroll over Link.Core — the behaviour, in the words this file uses for it. |
+| `…Link.UiTests` | xUnit v3 driving the real app on an Android device, over adb. |
 
 **Core exists because a test project cannot reference a MAUI app.** The
 app's target framework is `net10.0-android`; a `net10.0` test host has no
@@ -475,6 +498,45 @@ because several of them are the sharpest hazards here — what the
 notification tray shows, a keystore entry invalidated by a changed screen
 lock, and the reinstall that destroys every message ever sent to a
 handset. No test host can reach any of them.
+
+### UI tests
+
+`TheBleedingDeacons.Intergroup.Link.UiTests` drives the real app on an Android
+device, as Register's UI tests do: signing in, setting a password, messages
+arriving, replying, forwarding, welcoming, deleting, replacing a key, the
+settings, the record of the member's phones and signing out. Each test starts
+from a newly wiped app, so they take about a minute each: 22 minutes for all 22 on
+the emulated phone, after a build of about three. `-Flow MessagesFlow` runs one
+group of them, and `-NoBuild` uses the app already installed. An emulator is
+silent while they run, and has its sound back afterwards.
+
+```powershell
+Utils\ui-tests.ps1 -Serial <from "adb devices">
+Utils\ui-tests.ps1 -Serial (C:\Data\dev\.claude\scripts\emulator.ps1 -Device phone)              # Android 11
+Utils\ui-tests.ps1 -Serial (C:\Data\dev\.claude\scripts\emulator.ps1 -Device phone -Android 15)
+```
+
+`emulator.ps1` is in the claude-dev repo. Android 11 is its default because it
+is the newest version that needs `SecurityProvider`, and `ConnectionFlow`
+checks that it ran there and said which TLS code is in use.
+
+- **It installs an app of its own**, "Link UI Tests", built with
+  `-p:LinkUiTests=true`. It sits beside the phone's Link and never touches it or
+  its keys. The build refuses to be a Release.
+- **The intergroup and Firebase are a stand-in on the PC.** The app sends every
+  request to the phone's own loopback, which `adb reverse` carries to the PC, so
+  neither the site nor Google is contacted. That part is plain HTTP, so these
+  tests say nothing about TLS handshakes.
+- **The encryption is real.** The stand-in seals messages to the key the phone
+  enrolled, and opens what the phone sends with the recipient's.
+- **Not covered:** pushes, notifications, Google sign-in, fingerprints and the
+  backup's share sheet. They stay with the `@manual` scenarios.
+- **They need a device, so CI does not run them.** Without `LINK_UITEST_SERIAL`
+  they are skipped, and only the tests of the harness itself run. The device
+  must be unlocked, and is in use until they finish.
+
+Controls are found by the `AutomationId`s in the XAML. `AutomationIdTests`, in
+`Link.Tests`, fails when a control has none.
 
 ## What is not done
 
