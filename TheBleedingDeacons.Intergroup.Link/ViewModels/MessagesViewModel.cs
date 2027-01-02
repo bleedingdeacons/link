@@ -33,7 +33,6 @@ public sealed partial class MessagesViewModel : ObservableObject
 	private readonly IUiDispatcher _dispatcher;
 	private readonly IArrivalSound _sound;
 	private readonly IPullToRefresh _pull;
-	private readonly ICompactScreens _screens;
 	private readonly DeviceChanges _devices;
 	private readonly Welcomes _welcomes;
 
@@ -44,7 +43,6 @@ public sealed partial class MessagesViewModel : ObservableObject
 		IUiDispatcher dispatcher,
 		IArrivalSound sound,
 		IPullToRefresh pull,
-		ICompactScreens screens,
 		DeviceChanges devices,
 		Welcomes welcomes)
 	{
@@ -54,7 +52,6 @@ public sealed partial class MessagesViewModel : ObservableObject
 		_dispatcher = dispatcher;
 		_sound = sound;
 		_pull = pull;
-		_screens = screens;
 		_devices = devices;
 		_welcomes = welcomes;
 		_canPull = pull.Enabled;
@@ -481,7 +478,7 @@ public sealed partial class MessagesViewModel : ObservableObject
 
 		foreach (var conversation in Models.Conversations.Build(received, sent, deleted))
 		{
-			Conversations.Add(new ConversationRow(conversation, _screens.Enabled)
+			Conversations.Add(new ConversationRow(conversation)
 			{
 				IsChecked = conversation.Messages.Any(entry => ticked.Contains(entry.Id)),
 			});

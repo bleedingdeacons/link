@@ -11,6 +11,7 @@ public sealed class MessagesFlow : UiTest
 		SignIn();
 		var id = Receive(StandIn.Dave, "Intergroup meeting moved", "Same room, the 14th.");
 		Phone.SeeText("MessagesSummary", "Dave B");
+		Phone.SeeText("MessagesSubject", "Same room, the 14th.");
 		Eventually("the receipt that it arrived", () => StandIn.Receipts.Contains($"receivedAt {id}"));
 		Assert.DoesNotContain($"readAt {id}", StandIn.Receipts);
 
@@ -27,7 +28,7 @@ public sealed class MessagesFlow : UiTest
 		Receive(StandIn.Jo, "Keep this one", "Yes.");
 		Receive(StandIn.Dave, "Delete this one", "No.");
 
-		Phone.HoldText("Delete this one");
+		Phone.HoldText("MessagesSubject", "Delete this one");
 		Phone.Tap("MessagesDelete");
 		Phone.SeeText("Delete this conversation?");
 		Phone.TapText("Delete");

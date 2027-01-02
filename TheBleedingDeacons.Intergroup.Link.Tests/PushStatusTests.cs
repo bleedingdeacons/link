@@ -121,7 +121,6 @@ public class PushStatusTests
 		];
 
 		Assert.All(all, s => Assert.NotEmpty(s.Headline));
-		Assert.All(all, s => Assert.NotEmpty(s.Detail));
 
 		Assert.Equal(4, all.Select(s => s.State).Distinct().Count());
 		Assert.Equal(4, all.Select(s => s.Headline).Distinct().Count());
@@ -129,17 +128,17 @@ public class PushStatusTests
 	}
 
 	/// <summary>
-	/// Compact screens say less, not nothing: only a phone that is being
-	/// pushed to has no more to be told.
+	/// Only a phone that is being pushed to has no more to be told than the
+	/// headline.
 	/// </summary>
 	[Fact]
-	public void Only_working_push_has_nothing_to_add_in_brief()
+	public void Only_working_push_has_nothing_to_add()
 	{
-		Assert.Empty(new PushStatus(true, true, true).Brief);
+		Assert.Empty(new PushStatus(true, true, true).Detail);
 
 		PushStatus[] others = [new(false, true, true), new(true, false, true), new(true, true, false)];
 
-		Assert.Equal(3, others.Select(s => s.Brief).Distinct().Count());
-		Assert.All(others, s => Assert.InRange(s.Brief.Length, 1, s.Detail.Length - 1));
+		Assert.Equal(3, others.Select(s => s.Detail).Distinct().Count());
+		Assert.All(others, s => Assert.NotEmpty(s.Detail));
 	}
 }

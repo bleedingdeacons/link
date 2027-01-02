@@ -42,7 +42,7 @@ public sealed class MessageBackupTests : IDisposable
 		}
 	}
 
-	private MessageBackup Subject => new(_sessions, _history, _settings, _settings, _settings, _settings, _settings, _keys);
+	private MessageBackup Subject => new(_sessions, _history, _settings, _settings, _settings, _settings, _keys);
 
 	[Fact]
 	public async Task A_backup_restores_onto_a_phone_that_has_lost_everything()
@@ -205,7 +205,7 @@ public sealed class MessageBackupTests : IDisposable
 		using var history = new JsonMessageHistory(file, _key);
 		Directory.CreateDirectory(file);
 
-		var subject = new MessageBackup(_sessions, history, _settings, _settings, _settings, _settings, _settings, _keys);
+		var subject = new MessageBackup(_sessions, history, _settings, _settings, _settings, _settings, _keys);
 		var restored = await subject.RestoreAsync(made!.File, Passphrase);
 
 		Assert.Equal(BackupRestoreOutcome.NotWritten, restored.Outcome);
@@ -457,7 +457,6 @@ public sealed class MessageBackupTests : IDisposable
 		_settings.Sound = false;
 		_settings.OnlyRegistered = false;
 		_settings.Pull = true;
-		_settings.Compact = true;
 
 		var made = await Subject.MakeAsync(Passphrase);
 
@@ -465,7 +464,6 @@ public sealed class MessageBackupTests : IDisposable
 		_settings.Sound = true;
 		_settings.OnlyRegistered = true;
 		_settings.Pull = false;
-		_settings.Compact = false;
 
 		var restored = await Subject.RestoreAsync(made!.File, Passphrase);
 
@@ -477,7 +475,6 @@ public sealed class MessageBackupTests : IDisposable
 		Assert.False(_settings.Sound);
 		Assert.False(_settings.OnlyRegistered);
 		Assert.True(_settings.Pull);
-		Assert.True(_settings.Compact);
 	}
 
 	[Fact]
@@ -496,14 +493,12 @@ public sealed class MessageBackupTests : IDisposable
 	{
 		_settings.Style = LinkStyle.IntergroupGreen;
 		_settings.Sound = false;
-		_settings.Compact = true;
 
 		Subject.ApplySettings(new BackupSettings());
 		Subject.ApplySettings(null);
 
 		Assert.Equal(LinkStyle.IntergroupGreen, _settings.Style);
 		Assert.False(_settings.Sound);
-		Assert.True(_settings.Compact);
 	}
 
 	[Fact]
@@ -536,8 +531,8 @@ public sealed class MessageBackupTests : IDisposable
 		Assert.DoesNotContain(names, n => n.Contains("secret", StringComparison.OrdinalIgnoreCase));
 		Assert.DoesNotContain(names, n => n.Contains("fingerprint", StringComparison.OrdinalIgnoreCase));
 
-		// The device and its keys, a switch added since the fixture was made, and nothing else.
-		Assert.Equal(new SortedSet<string>(AllowedNames.Concat(["device", "keys", "compactScreens"]), StringComparer.Ordinal), names);
+		// The device and its keys, and nothing else.
+		Assert.Equal(new SortedSet<string>(AllowedNames.Concat(["device", "keys"]), StringComparer.Ordinal), names);
 	}
 
 	[Fact]
@@ -553,23 +548,10 @@ public sealed class MessageBackupTests : IDisposable
 	public void The_member_is_told_what_a_backup_is_and_what_a_passphrase_costs()
 	{
 		Assert.Contains("outside Link", MessageBackup.OutsideLink, StringComparison.Ordinal);
-		Assert.Contains("Clearing messages, signing out and Remove this phone", MessageBackup.OutsideLink, StringComparison.Ordinal);
-		Assert.Contains("erasure request cannot reach it", MessageBackup.OutsideLink, StringComparison.Ordinal);
-		Assert.Contains("nobody can recover it", MessageBackup.ForgottenPassphrase, StringComparison.Ordinal);
-	}
-
-	[Fact]
-	public void Compact_screens_say_the_same_about_a_backup_in_fewer_words()
-	{
-		Assert.Contains("outside Link", MessageBackup.OutsideLinkBriefly, StringComparison.Ordinal);
-		Assert.Contains("Clearing messages, signing out or removing this phone", MessageBackup.OutsideLinkBriefly, StringComparison.Ordinal);
-		Assert.Contains("the intergroup cannot erase it", MessageBackup.OutsideLinkBriefly, StringComparison.Ordinal);
-		Assert.Contains("signs this one out", MessageBackup.HoldsTheKeyBriefly, StringComparison.Ordinal);
-		Assert.Contains("Nobody can recover", MessageBackup.ForgottenPassphraseBriefly, StringComparison.Ordinal);
-
-		Assert.True(MessageBackup.OutsideLinkBriefly.Length < MessageBackup.OutsideLink.Length);
-		Assert.True(MessageBackup.HoldsTheKeyBriefly.Length < MessageBackup.HoldsTheKey.Length);
-		Assert.True(MessageBackup.ForgottenPassphraseBriefly.Length < MessageBackup.ForgottenPassphrase.Length);
+		Assert.Contains("Clearing messages, signing out or removing this phone", MessageBackup.OutsideLink, StringComparison.Ordinal);
+		Assert.Contains("the intergroup cannot erase it", MessageBackup.OutsideLink, StringComparison.Ordinal);
+		Assert.Contains("signs this one out", MessageBackup.HoldsTheKey, StringComparison.Ordinal);
+		Assert.Contains("Nobody can recover", MessageBackup.ForgottenPassphrase, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -693,7 +675,7 @@ public sealed class MessageBackupTests : IDisposable
 		}
 	}
 
-	private sealed class MemorySettings : IThemeChoice, IArrivalSound, IRecipientListing, IPullToRefresh, ICompactScreens
+	private sealed class MemorySettings : IThemeChoice, IArrivalSound, IRecipientListing, IPullToRefresh
 	{
 		public LinkStyle Style { get; set; }
 
@@ -702,8 +684,6 @@ public sealed class MessageBackupTests : IDisposable
 		public bool OnlyRegistered { get; set; } = true;
 
 		public bool Pull { get; set; }
-
-		public bool Compact { get; set; }
 
 		bool IArrivalSound.Enabled
 		{
@@ -715,12 +695,6 @@ public sealed class MessageBackupTests : IDisposable
 		{
 			get => Pull;
 			set => Pull = value;
-		}
-
-		bool ICompactScreens.Enabled
-		{
-			get => Compact;
-			set => Compact = value;
 		}
 
 		public void Play()

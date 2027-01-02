@@ -42,6 +42,7 @@ public sealed class ComposeFlow : UiTest
 		Phone.ScrollAndTap("ComposeSend");
 
 		Phone.SeeText("ConversationReplied", "You replied");
+		Phone.SeeNo("ConversationPage", "ConversationReplySubject");
 		var (message, to) = Assert.Single(StandIn.Sent);
 		Assert.Equal((id, "Re: Who has the keys?"), (message.ReplyToId, message.Subject));
 		Assert.Equal([StandIn.Dave.Id], to);

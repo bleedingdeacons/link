@@ -233,8 +233,6 @@ public static class MauiProgram
 		// as the interface for Settings to change.
 		builder.Services.AddSingleton<ThemeChoice>();
 		builder.Services.AddSingleton<IThemeChoice>(sp => sp.GetRequiredService<ThemeChoice>());
-		builder.Services.AddSingleton<CompactScreens>();
-		builder.Services.AddSingleton<ICompactScreens>(sp => sp.GetRequiredService<CompactScreens>());
 
 		builder.Services.AddSingleton<SignInViewModel>();
 		builder.Services.AddSingleton<MessagesViewModel>();

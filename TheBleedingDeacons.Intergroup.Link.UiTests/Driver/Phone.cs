@@ -106,8 +106,7 @@ public sealed class Phone(Adb adb)
 	public void SeeText(string part) => Wait($"the text \"{part}\"", s => s.HasText(part) ? s : null);
 
 	/// <summary>The text of a control, once it contains what it should.</summary>
-	public string SeeText(string id, string part) =>
-		Wait($"\"{id}\" to say \"{part}\"", s => s.ById(id).FirstOrDefault(n => n.Text.Contains(part, StringComparison.Ordinal))).Text;
+	public string SeeText(string id, string part) => Saying(id, part).Text;
 
 	/// <summary>
 	/// Wait for a page, then for something to be missing from it. The page is
@@ -128,6 +127,9 @@ public sealed class Phone(Adb adb)
 	/// <summary>Tap something by its words: a list entry, or a button on an Android dialog.</summary>
 	public void TapText(string text) => Press(Words(text));
 
+	/// <summary>Tap whichever control with this id contains some words: one row of a list.</summary>
+	public void TapText(string id, string part) => Press(Saying(id, part));
+
 	public void TapTwice(string id)
 	{
 		var node = See(id);
@@ -138,10 +140,10 @@ public sealed class Phone(Adb adb)
 		adb.Shell($"{tap} & sleep 0.15; {tap}; wait");
 	}
 
-	/// <summary>Hold a finger on something by its words, for longer than a long press takes.</summary>
-	public void HoldText(string text)
+	/// <summary>Hold a finger on whichever control with this id contains some words, for longer than a long press takes.</summary>
+	public void HoldText(string id, string part)
 	{
-		var node = Words(text);
+		var node = Saying(id, part);
 		var (x, y) = (Pixels(node.CentreX), Pixels(node.CentreY));
 		adb.Shell("input", "swipe", x, y, x, y, "1500");
 	}
@@ -215,6 +217,9 @@ public sealed class Phone(Adb adb)
 
 	/// <summary>Android's own back.</summary>
 	public void Back() => adb.Shell("input", "keyevent", "KEYCODE_BACK");
+
+	private ScreenNode Saying(string id, string part) =>
+		Wait($"\"{id}\" to say \"{part}\"", s => s.ById(id).FirstOrDefault(n => n.Text.Contains(part, StringComparison.Ordinal)));
 
 	private ScreenNode Words(string text) =>
 		Wait($"\"{text}\"", s => s.Nodes.FirstOrDefault(n => n.Enabled && string.Equals(n.Text, text, StringComparison.OrdinalIgnoreCase)));

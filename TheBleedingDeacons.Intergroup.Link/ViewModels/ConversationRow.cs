@@ -17,13 +17,12 @@ public sealed partial class ConversationRow : ObservableObject
 {
 	/// <summary>A row for a conversation, as it is now.</summary>
 	/// <param name="conversation">What the row shows.</param>
-	/// <param name="compact">Whether the screens are compact, which shortens <see cref="Time"/>.</param>
-	public ConversationRow(Conversation conversation, bool compact)
+	public ConversationRow(Conversation conversation)
 	{
 		ArgumentNullException.ThrowIfNull(conversation);
 
 		Conversation = conversation;
-		Time = conversation.When(compact, DateTimeOffset.Now);
+		Time = conversation.When(DateTimeOffset.Now);
 	}
 
 	public Conversation Conversation { get; }

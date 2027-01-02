@@ -29,14 +29,13 @@ public sealed record Conversation
 	public DateTimeOffset LatestLocal => Latest.SentLocal;
 
 	/// <summary>
-	/// The time on the list row. Briefly, it is only as much as tells the
-	/// newest message from the rest: the time today, the day this year, and
-	/// the year before that. That leaves the row's width to the name.
+	/// The time on the list row: only as much as tells the newest message
+	/// from the rest. The time today, the day this year, and the year before
+	/// that. That leaves the row's width to the name.
 	/// </summary>
-	public string When(bool briefly, DateTimeOffset now) =>
+	public string When(DateTimeOffset now) =>
 		LatestLocal.ToString(
-			!briefly ? "d MMM, HH:mm"
-				: LatestLocal.Date == now.ToLocalTime().Date ? "HH:mm"
+			LatestLocal.Date == now.ToLocalTime().Date ? "HH:mm"
 				: LatestLocal.Year == now.ToLocalTime().Year ? "d MMM"
 				: "d MMM yyyy",
 			CultureInfo.CurrentCulture);

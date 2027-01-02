@@ -191,8 +191,9 @@ Feature: Knowing a message got there, and that it was read
     midnight in summer was filed under the day before.
 
     Given a message sent at 00:30 on 14 September, British Summer Time
-    When the message list is shown
-    Then its row reads "14 Sep, 00:30"
+    When the message list is shown later that day
+    Then its row reads "00:30"
+    And from the next day it reads "14 Sep"
     And an unread row carries the new-message dot and a bold subject
     And reading it removes both
 
