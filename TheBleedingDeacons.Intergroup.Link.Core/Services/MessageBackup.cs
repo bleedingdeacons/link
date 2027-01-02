@@ -33,31 +33,16 @@ public sealed class MessageBackup
 {
 	/// <summary>What a backup is, in the words Settings uses.</summary>
 	public const string OutsideLink =
-		"A backup is a copy of your messages outside Link. Clearing messages, signing out and Remove this phone "
-		+ "do not touch it. The intergroup cannot delete it either, so an erasure request cannot reach it. "
-		+ "It stays until you delete it yourself.";
-
-	/// <summary>What else is in a backup, and what restoring it elsewhere does.</summary>
-	public const string HoldsTheKey =
-		"It also holds this phone's keys, which open your messages, so choose a passphrase nobody could guess. "
-		+ "Restoring it from the sign-in screen of another phone signs this phone out.";
-
-	/// <summary><see cref="OutsideLink"/> for compact screens: the same facts in fewer words.</summary>
-	public const string OutsideLinkBriefly =
 		"A backup is a copy outside Link. Clearing messages, signing out or removing this phone leaves it alone, "
 		+ "and the intergroup cannot erase it. Only you can delete it.";
 
-	/// <summary><see cref="HoldsTheKey"/> for compact screens.</summary>
-	public const string HoldsTheKeyBriefly =
+	/// <summary>What else is in a backup, and what restoring it elsewhere does.</summary>
+	public const string HoldsTheKey =
 		"It holds the keys to your messages, so choose a passphrase nobody could guess. Restoring it while signing "
 		+ "in on another phone signs this one out.";
 
-	/// <summary><see cref="ForgottenPassphrase"/> for compact screens.</summary>
-	public const string ForgottenPassphraseBriefly = "Nobody can recover a forgotten passphrase.";
-
 	/// <summary>What a forgotten passphrase costs.</summary>
-	public const string ForgottenPassphrase =
-		"If you forget the passphrase, this backup cannot be opened, and nobody can recover it.";
+	public const string ForgottenPassphrase = "Nobody can recover a forgotten passphrase.";
 
 	/// <summary>
 	/// The one message for a wrong passphrase and a damaged file, because
@@ -110,7 +95,6 @@ public sealed class MessageBackup
 	private readonly IArrivalSound _sound;
 	private readonly IRecipientListing _listing;
 	private readonly IPullToRefresh _pull;
-	private readonly ICompactScreens _compact;
 	private readonly IDeviceKeyStore _keys;
 
 	/// <summary>A backup opened on the sign-in screen, holding private keys until the sign-in ends.</summary>
@@ -123,7 +107,6 @@ public sealed class MessageBackup
 		IArrivalSound sound,
 		IRecipientListing listing,
 		IPullToRefresh pull,
-		ICompactScreens compact,
 		IDeviceKeyStore keys)
 	{
 		_keys = keys ?? throw new ArgumentNullException(nameof(keys));
@@ -133,7 +116,6 @@ public sealed class MessageBackup
 		_sound = sound ?? throw new ArgumentNullException(nameof(sound));
 		_listing = listing ?? throw new ArgumentNullException(nameof(listing));
 		_pull = pull ?? throw new ArgumentNullException(nameof(pull));
-		_compact = compact ?? throw new ArgumentNullException(nameof(compact));
 	}
 
 	/// <summary>
@@ -171,7 +153,6 @@ public sealed class MessageBackup
 				Sound = _sound.Enabled,
 				OnlyRegistered = _listing.OnlyRegistered,
 				PullToRefresh = _pull.Enabled,
-				CompactScreens = _compact.Enabled,
 			},
 		};
 
@@ -398,11 +379,6 @@ public sealed class MessageBackup
 		if (settings.PullToRefresh is { } pull)
 		{
 			_pull.Enabled = pull;
-		}
-
-		if (settings.CompactScreens is { } compact)
-		{
-			_compact.Enabled = compact;
 		}
 	}
 

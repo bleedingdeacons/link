@@ -13,11 +13,8 @@ public sealed class ConversationItem
 	/// <param name="entry">The message.</param>
 	/// <param name="isRoot">Whether it is the first in the conversation.</param>
 	/// <param name="answer">What this member answered it with, if they did.</param>
-	/// <param name="repeats">
-	/// The conversation's subject, when a reply that only repeats it is not
-	/// to say so: compact screens. Null to have every reply carry its own.
-	/// </param>
-	public ConversationItem(ConversationEntry entry, bool isRoot, SentMessage? answer, string? repeats)
+	/// <param name="heading">The conversation's subject, which a reply does not repeat.</param>
+	public ConversationItem(ConversationEntry entry, bool isRoot, SentMessage? answer, string heading)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
 
@@ -31,7 +28,7 @@ public sealed class ConversationItem
 
 		Subject = string.IsNullOrWhiteSpace(entry.Subject) ? "(no subject)" : entry.Subject;
 
-		ShowsReplySubject = !isRoot && (repeats is null || !Replying.Repeats(entry.Subject, repeats));
+		ShowsReplySubject = !isRoot && !Replying.Repeats(entry.Subject, heading);
 
 		Replied = answer is null
 			? string.Empty
@@ -44,8 +41,8 @@ public sealed class ConversationItem
 	public bool IsRoot { get; }
 
 	/// <summary>
-	/// The later ones carry their subject smaller, and on compact screens
-	/// only when it says something the heading did not.
+	/// The later ones carry their subject smaller, and only when it says
+	/// something the heading did not.
 	/// </summary>
 	public bool ShowsReplySubject { get; }
 

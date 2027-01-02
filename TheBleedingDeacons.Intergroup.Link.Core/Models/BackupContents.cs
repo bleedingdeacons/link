@@ -85,6 +85,4 @@ public sealed record BackupSettings
 	public bool? OnlyRegistered { get; init; }
 
 	public bool? PullToRefresh { get; init; }
-
-	public bool? CompactScreens { get; init; }
 }

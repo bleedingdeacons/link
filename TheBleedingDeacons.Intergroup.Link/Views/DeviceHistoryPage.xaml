@@ -8,30 +8,25 @@
              Title="Your devices">
 
 	<!--
-		Settings' manner: flat, a small faint label over each thing. One line
+		Settings' manner: flat. One line
 		per change, newest first. A change made by an admin, or a takeover that
 		didn't prove its key, is in the warning colour, because those are the
 		ones worth a second look.
 	-->
 	<ScrollView>
-		<VerticalStackLayout Padding="{DynamicResource PagePadding}" Spacing="{DynamicResource PageSpacing}">
-
-			<Label Text="Changes to the phones on your account, newest first."
-			       IsVisible="{DynamicResource FullOnly}"
-			       FontSize="{StaticResource FootnoteFontSize}"
-			       Opacity="0.6" />
+		<VerticalStackLayout Padding="16,8,16,16" Spacing="8">
 
 			<ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" />
 
 			<Label IsVisible="{Binding Unavailable}"
 			       FontSize="{StaticResource FootnoteFontSize}"
-			       Text="{DynamicResource DevicesUnavailableWords}" />
+			       Text="Couldn't be fetched. Check your connection and try again." />
 
 			<Label IsVisible="{Binding IsEmpty}"
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Text="Nothing has been recorded yet." />
 
-			<VerticalStackLayout Spacing="{DynamicResource DevicesSpacing}" BindableLayout.ItemsSource="{Binding Changes}">
+			<VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Changes}">
 				<BindableLayout.ItemTemplate>
 					<DataTemplate x:DataType="vm:DeviceChangeRow">
 						<VerticalStackLayout Spacing="2">
@@ -49,11 +44,11 @@
 				</BindableLayout.ItemTemplate>
 			</VerticalStackLayout>
 
-			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
+			<BoxView Margin="0,2" HeightRequest="1" Opacity="0.15" />
 
 			<Label FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
-			       Text="{DynamicResource DevicesAdviceWords}" />
+			       Text="Don't recognise one? Contact the intergroup." />
 		</VerticalStackLayout>
 	</ScrollView>
 </ContentPage>

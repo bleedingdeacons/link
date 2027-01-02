@@ -69,4 +69,7 @@ public sealed class PushIndicatorSteps(World world)
 
 	[Then(@"^its detail mentions ""(.+)""$")]
 	public void Detail(string words) => world.Status.Detail.ShouldContain(words);
+
+	[Then(@"^it has no detail$")]
+	public void NoDetail() => world.Status.Detail.ShouldBeEmpty();
 }

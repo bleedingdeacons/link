@@ -15,7 +15,7 @@
 		way out below is for a member who can give neither.
 	-->
 	<ScrollView>
-		<VerticalStackLayout Padding="{DynamicResource SignInPadding}" Spacing="{DynamicResource SignInSpacing}">
+		<VerticalStackLayout Padding="24,16" Spacing="10">
 
 			<Label Text="Link"
 			       FontSize="{StaticResource DisplayFontSize}"
@@ -29,11 +29,10 @@
 			       HorizontalTextAlignment="Center"
 			       HorizontalOptions="Center" />
 
-			<Label Text="{DynamicResource UnlockWords}"
+			<Label Text="Use your fingerprint or screen lock. Messages have kept arriving."
 			       FontSize="{StaticResource FootnoteFontSize}"
 			       Opacity="0.6"
-			       HorizontalTextAlignment="Center"
-			       Margin="{DynamicResource UnlockWordsMargin}" />
+			       HorizontalTextAlignment="Center" />
 
 			<ActivityIndicator IsRunning="{Binding Busy}"
 			                   IsVisible="{Binding Busy}"
@@ -48,14 +47,14 @@
 
 			<Button AutomationId="UnlockFingerprint"
 			        Text="Use fingerprint"
-			        MinimumHeightRequest="{DynamicResource SignInButtonHeight}"
+			        MinimumHeightRequest="46"
 			        Command="{Binding UnlockCommand}" />
 
-			<BoxView Margin="{DynamicResource RuleMargin}" HeightRequest="1" Opacity="0.15" />
+			<BoxView Margin="0,2" HeightRequest="1" Opacity="0.15" />
 
 			<Button AutomationId="UnlockAnotherWay"
 			        Text="Sign in another way"
-			        MinimumHeightRequest="{DynamicResource ButtonHeight}"
+			        MinimumHeightRequest="44"
 			        FontSize="{StaticResource SecondaryFontSize}"
 			        BackgroundColor="Transparent"
 			        TextColor="{StaticResource Warning}"
@@ -66,7 +65,7 @@
 			<Label FontSize="{StaticResource CaptionFontSize}"
 			       Opacity="0.6"
 			       HorizontalTextAlignment="Center"
-			       Text="{DynamicResource UnlockAnotherWayWords}" />
+			       Text="Removes this phone from the intergroup's list and deletes its messages." />
 
 		</VerticalStackLayout>
 	</ScrollView>

@@ -115,31 +115,11 @@ public sealed record PushStatus(bool Supported, bool Permitted, bool Registered)
 	};
 
 	/// <summary>
-	/// What it means for the person holding the phone: whether they get
-	/// told about a message, and how late. Never in terms of FCM, tokens
-	/// or transports.
+	/// What it means for the person holding the phone, in a line: what to do
+	/// or expect, and nothing at all when push is working and the headline
+	/// has already said so. Never in terms of FCM, tokens or transports.
 	/// </summary>
 	public string Detail => State switch
-	{
-		PushState.Active =>
-			"New messages announce themselves as soon as they are sent, with Link closed.",
-		PushState.Unregistered =>
-			"This phone can take pushed messages, but the intergroup has no registration for it — so nothing is "
-				+ "being pushed to it. Messages still arrive on the next sync, and none of them is lost.",
-		PushState.Blocked =>
-			"Notifications are switched off for Link in this phone's own settings. Messages still arrive and are "
-				+ "still readable, but nothing will tell you about one until you open the app. Turn them back on there.",
-		_ =>
-			"This build has no push, so Link collects messages when it syncs. Nothing is lost — new messages "
-				+ "arrive when you open the app or pull down to refresh.",
-	};
-
-	/// <summary>
-	/// <see cref="Detail"/> in a line, for compact screens: what to do or
-	/// expect, and nothing at all when push is working and the headline has
-	/// already said so.
-	/// </summary>
-	public string Brief => State switch
 	{
 		PushState.Active => string.Empty,
 		PushState.Unregistered => "Messages still arrive, but only when Link syncs.",

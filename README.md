@@ -249,8 +249,8 @@ from it. Without fingerprint sign-in, that is what Sign out does.
 
 ## Backup and restore
 
-Settings has two actions under *Messages on this phone*: **Back up messages**
-and **Restore from a backup**. A backup is one file,
+Settings has two actions under *Messages on this phone*: **Back up** and
+**Restore**. A backup is one file,
 `link-backup-<date>.linkbackup`, saved through the phone's share sheet and
 chosen again with its file picker. It holds the history (messages, sent copies,
 deleted ids, and the clear and poll marks), the style and switches, and which
@@ -311,7 +311,7 @@ devices nor their messages exist any more.
 
 ### Moving to a new phone
 
-**Moving phones? Restore from a backup** on the sign-in screen opens the file and
+**Restore from a backup** on the sign-in screen opens the file and
 holds it until the member signs in. That sign-in takes the old phone's place:
 
 1. The `takeOverDevice` Function checks the sign-in, that the device is this
@@ -406,23 +406,6 @@ usual sign-in, so one phone never has two live rows. `FingerprintSignIn` in Link
 `FingerprintSignInTests` covers them. The sheet itself is
 `FingerprintReader`, with one half per head, and `OnDevice.feature` lists
 what can only be checked on a phone.
-
-## Compact screens
-
-Settings has a **Compact screens** switch, under the styles. It is off unless a
-member turns it on. On, every page is closer together and says less: a
-conversation takes two lines in the list instead of three, Reply, Forward and
-Delete are words rather than filled blocks, and explanations that a question
-repeats anyway wait for that question. Text stays the same size but for a
-conversation's heading, and every button stays at least 44 tall. The choice
-travels in a backup, as the other switches do.
-
-The pages hold no spacing or wording of their own that differs between the two.
-They ask for dynamic resources, and `CompactScreens` publishes either
-`FullLayout.xaml` or `CompactLayout.xaml` from `Resources/Layouts`, so an open
-page changes with the switch. Words chosen in code use `ICompactScreens.Say`.
-`LayoutTests` fails when the two files' keys differ or a page asks for a key
-neither has, because a missing dynamic resource is otherwise silent.
 
 ## When a handset loses its key
 

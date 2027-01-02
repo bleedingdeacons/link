@@ -219,9 +219,9 @@ Feature: A backup the member keeps themselves
         | twelve chars    | twelve charz    | refused  |
 
     Scenario: Settings says what a forgotten passphrase costs
-      Then the warning about a forgotten passphrase says "nobody can recover it"
+      Then the warning about a forgotten passphrase says "Nobody can recover"
 
     Scenario: Settings says what a backup is
       Then the description of a backup says "outside Link"
-      And the description of a backup says "Clearing messages, signing out and Remove this phone"
-      And the description of a backup says "an erasure request cannot reach it"
+      And the description of a backup says "Clearing messages, signing out or removing this phone"
+      And the description of a backup says "the intergroup cannot erase it"

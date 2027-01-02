@@ -69,8 +69,12 @@ Feature: Whether this phone can actually be pushed to
       And its detail mentions "<detail>"
 
       Examples:
-        | state        | headline                             | detail                    |
-        | active       | Push notifications are on            | with Link closed          |
-        | unregistered | Push notifications are not connected | none of them is lost      |
-        | blocked      | Push notifications are turned off    | this phone's own settings |
-        | unsupported  | Push notifications are not available | when you open the app     |
+        | state        | headline                             | detail                |
+        | unregistered | Push notifications are not connected | still arrive          |
+        | blocked      | Push notifications are turned off    | this phone's settings |
+        | unsupported  | Push notifications are not available | when you open Link    |
+
+    Scenario: Working push has nothing to add to its headline
+      Given push reads as active
+      Then its headline is "Push notifications are on"
+      And it has no detail

@@ -1,4 +1,3 @@
-using TheBleedingDeacons.Intergroup.Link.Services.Interfaces;
 using TheBleedingDeacons.Intergroup.Link.ViewModels;
 
 namespace TheBleedingDeacons.Intergroup.Link.Views;
@@ -6,14 +5,12 @@ namespace TheBleedingDeacons.Intergroup.Link.Views;
 public partial class ConversationPage : ContentPage
 {
 	private readonly ConversationViewModel _viewModel;
-	private readonly ICompactScreens _screens;
 
-	public ConversationPage(ConversationViewModel viewModel, ICompactScreens screens)
+	public ConversationPage(ConversationViewModel viewModel)
 	{
 		InitializeComponent();
 
 		_viewModel = viewModel;
-		_screens = screens;
 		BindingContext = viewModel;
 	}
 
@@ -68,12 +65,8 @@ public partial class ConversationPage : ContentPage
 
 		var confirmed = await DisplayAlertAsync(
 			"Delete this message?",
-			_screens.Say(
-				"This deletes it from this phone. It will not come back unless Link is uninstalled and installed again. "
-					+ "It does not unsend anything — "
-					+ "everyone else still has their copy, and the intergroup keeps its own record.",
-				"It won't come back unless you reinstall Link. "
-					+ "Nothing is unsent: everyone else keeps their copy, and the intergroup its record."),
+			"It won't come back unless you reinstall Link. "
+				+ "Nothing is unsent: everyone else keeps their copy, and the intergroup its record.",
 			"Delete",
 			"Keep it");
 
